@@ -50,7 +50,9 @@ jobs:
           go-version: stable
           cache: false
       - name: Install nfpm
-        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+        run: |
+          # Pin to a tagged release once one contains b72f295 (Arch mode fix, #1170).
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@b72f295252514c24a29c5f8b3e9ab4077e9d9b54
       - name: Build .deb, .rpm and Arch packages
         run: PATH="$(go env GOPATH)/bin:$PATH" packaging/build-packages.sh
       - name: Upload packages

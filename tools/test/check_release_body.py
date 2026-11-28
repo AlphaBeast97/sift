@@ -3,6 +3,7 @@
 """Smoke test for the release body composer."""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +23,8 @@ result = subprocess.run(
 body = result.stdout
 assert "### Resource usage" in body
 assert "## Full changelog" in body
-assert "### Added" in body
+assert re.search(
+    r"^### (Added|Changed|Deprecated|Removed|Fixed|Security)$", body, re.MULTILINE)
 assert "See [CHANGELOG.md]" not in body
 assert f"{REPORT['summary']['shell_rss_kb'] / 1024:.1f} MiB" in body
 print("ok release body")

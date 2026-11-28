@@ -4,6 +4,15 @@ All notable changes to Sift are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-11-28
+
+### Fixed
+
+- Pressing Enter on a calculation copies the result, like Ctrl+C.
+- System-wide installs explain that Sift is not in a distro repository yet and
+  link to the release page for package updates.
+- Arch packages no longer print directory-permission warnings on install.
+
 ## [1.0.0] - 2026-11-27
 
 The first stable release.

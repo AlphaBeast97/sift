@@ -96,9 +96,15 @@ Then enable Sift for your user and log out and back in on Wayland:
 gnome-extensions enable sift@alphabeast97.github.io
 ```
 
-System packages are updated with the distribution's package manager. Sift's
-own updater detects a system-wide install and asks you to use the package
-manager instead.
+Sift is not in distro repositories yet, so `apt`, `dnf`, `zypper`, and `pacman`
+will not find new versions. To update, download the new package from the
+[latest release](https://github.com/AlphaBeast97/sift/releases/latest) and
+install it the same way. Sift's updater detects a system-wide install and links
+to that page instead of replacing system files.
+
+Use either the one-line installer or a package, not both. A copy installed in
+your home folder takes precedence over the system package; removing the package
+does not remove the home copy.
 
 ### Requirements
 
@@ -199,8 +205,11 @@ Sift checks GitHub once a day while enabled, and whenever you open
 Wayland, log out and back in after installing. Turn off **Check for updates
 automatically** to stop the background check; manual checks still work.
 
-System-wide packages are not self-updated. Use `apt`, `dnf`, `zypper`, or your
-distribution's updater.
+System-wide packages are not self-updated, and Sift is not in distro
+repositories yet. **Preferences → Updates** links to the release page; download
+the new `.deb`, `.rpm`, or Arch package and install it with `apt`, `dnf`,
+`zypper`, or `pacman`. Do not also run the one-line installer: a home-folder
+copy takes precedence over the package.
 
 ## Preferences
 
@@ -370,6 +379,10 @@ Or call `packaging/install.sh --uninstall [--keep-data]` directly. `--keep-data`
 is only useful for a later reinstall; without it nothing is left behind. These
 commands remove a user install. If Sift came from a system package, remove it
 with `apt`, `dnf`, `zypper` or `pacman`.
+
+If you installed both, remove the home copy first (`make uninstall`), then the
+package. Removing the package alone leaves the home copy, and GNOME Shell keeps
+an extension loaded until you log out.
 
 ## License
 

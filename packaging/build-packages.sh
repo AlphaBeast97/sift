@@ -13,6 +13,8 @@ die() {
     exit 1
 }
 
+# Arch packages need nfpm with goreleaser/nfpm#1170 fixed, or pacman prints
+# directory-mode warnings on install.
 command -v nfpm >/dev/null 2>&1 ||
     die 'nfpm is required (go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest)'
 command -v glib-compile-schemas >/dev/null 2>&1 ||

@@ -3,6 +3,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
 
 import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -628,6 +629,13 @@ export async function run() {
     assert(api.overlay.closing, 'activation starts the close fade');
     await waitFor(() => !api.overlay.visible,
         'activation closes the overlay', 2000);
+    let copied = null;
+    St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD,
+        (_clipboard, text) => {
+            copied = text;
+        });
+    await waitFor(() => copied !== null, 'the clipboard is read', 2000);
+    assert(copied === '2', 'Enter copies the calculation');
     assert(api.glass.cloneCount === 0,
         'activation removes the copies when the fade ends');
 

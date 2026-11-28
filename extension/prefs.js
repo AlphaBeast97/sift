@@ -793,20 +793,25 @@ export default class SiftPreferences extends ExtensionPreferences {
         page.add(group);
 
         const systemWide = (this.dir?.get_path?.() ?? '').startsWith('/usr/');
+        const releasesUrl = 'https://github.com/AlphaBeast97/sift/releases/latest';
+        const systemNote = 'Sift is not in a distro repository yet; download new packages from the release page.';
         if (systemWide) {
-            statusRow.subtitle =
-                'Installed system-wide. Update it with your package manager.';
-            checkButton.sensitive = false;
-            return page;
+            statusRow.subtitle = `Installed system-wide. ${systemNote}`;
+            installButton.label = 'Release page';
+            installButton.sensitive = true;
         }
 
         const updater = new Updater({
             currentVersion: this.metadata['version-name'],
             onState: state => {
-                statusRow.subtitle = state.message;
+                statusRow.subtitle = systemWide
+                    ? state.state === 'available'
+                        ? `Sift ${state.tag} is available. Download the new package from the release page, then install it with your package manager.`
+                        : `Installed system-wide. ${systemNote}`
+                    : state.message;
                 checkButton.sensitive = !['checking', 'downloading', 'installing']
                     .includes(state.state);
-                installButton.sensitive = state.state === 'available';
+                installButton.sensitive = systemWide || state.state === 'available';
                 if (state.state === 'done')
                     window.add_toast(new Adw.Toast({title: state.message}));
             },
@@ -817,7 +822,13 @@ export default class SiftPreferences extends ExtensionPreferences {
             return false;
         });
         checkButton.connect('clicked', () => updater.check());
-        installButton.connect('clicked', () => updater.install());
+        installButton.connect('clicked', () => {
+            if (systemWide) {
+                Gio.AppInfo.launch_default_for_uri(releasesUrl, null);
+                return;
+            }
+            updater.install();
+        });
         updater.check();
 
         return page;

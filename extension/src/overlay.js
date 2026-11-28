@@ -1359,7 +1359,8 @@ export const SiftOverlay = GObject.registerClass({
                 else
                     openFile(row.path);
             } else if (row.kind === 'calc') {
-                this._copySelected();
+                St.Clipboard.get_default().set_text(
+                    St.ClipboardType.CLIPBOARD, String(row.result));
             } else if (row.kind === 'web') {
                 try {
                     const browser = this._resolveBrowser();

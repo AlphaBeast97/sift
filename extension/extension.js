@@ -11,13 +11,16 @@ import {Updater} from './src/updater.js';
 export default class SiftExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
+        const systemWide = (this.dir?.get_path?.() ?? '').startsWith('/usr/');
         this._updater = new Updater({
             currentVersion: this.metadata['version-name'],
             onState: state => {
                 if (state.state !== 'available')
                     return;
                 Main.notify('Sift update available',
-                    `Sift ${state.tag} is available. Open Sift preferences to install it.`);
+                    systemWide
+                        ? `Sift ${state.tag} is available. Download the new package from the release page.`
+                        : `Sift ${state.tag} is available. Open Sift preferences to install it.`);
             },
         });
         if (this._settings.get_boolean('update-check'))
