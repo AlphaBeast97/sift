@@ -30,31 +30,36 @@ pub fn query(entries: &[Entry], text: &str, limit: usize) -> Vec<Match> {
         return Vec::new();
     }
 
-    let simple = !needle.chars().any(|character| {
-        character.is_whitespace() || matches!(character, '^' | '!' | '$' | '\'' | '\\')
-    });
+    // ASCII bytes never occur inside a multibyte UTF-8 character, so a byte
+    // subsequence check is safe for every name and much cheaper than decoding.
+    let needle_is_ascii = needle.is_ascii();
+    let simple = needle_is_ascii
+        && !needle.chars().any(|character| {
+            character.is_whitespace() || matches!(character, '^' | '!' | '$' | '\'' | '\\')
+        });
 
-    let mut matcher = Matcher::default();
-    let mut buffer = Vec::new();
-    let mut candidates: Vec<Candidate> = Vec::new();
-
-    for entry in entries {
-        if simple
-            && needle.is_ascii()
-            && entry.name_lower.is_ascii()
-            && !is_subsequence(&needle, &entry.name_lower)
-        {
-            continue;
-        }
-
-        let Some(score) =
-            pattern.score(Utf32Str::new(&entry.name_lower, &mut buffer), &mut matcher)
-        else {
-            continue;
-        };
-
-        candidates.push((score, entry.path.components().count(), entry));
-    }
+    let threads = std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1)
+        .min(MAX_QUERY_THREADS);
+    let mut candidates = if entries.len() >= PARALLEL_THRESHOLD && threads > 1 {
+        let chunk = entries.len().div_ceil(threads);
+        let needle = &needle;
+        let pattern = &pattern;
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = entries
+                .chunks(chunk)
+                .map(|slice| scope.spawn(move || query_chunk(slice, needle, simple, pattern)))
+                .collect();
+            let mut all = Vec::new();
+            for handle in handles {
+                all.extend(handle.join().expect("query worker panicked"));
+            }
+            all
+        })
+    } else {
+        query_chunk(entries, &needle, simple, &pattern)
+    };
 
     if candidates.len() > limit {
         candidates.select_nth_unstable_by(limit - 1, compare_candidates);
@@ -65,7 +70,7 @@ pub fn query(entries: &[Entry], text: &str, limit: usize) -> Vec<Match> {
     candidates
         .into_iter()
         .map(|(score, _, entry)| Match {
-            path: entry.path.clone(),
+            path: entry.path.to_path_buf(),
             name: display_name(&entry.path),
             kind: entry.kind,
             score,
@@ -74,6 +79,36 @@ pub fn query(entries: &[Entry], text: &str, limit: usize) -> Vec<Match> {
 }
 
 type Candidate<'a> = (u32, usize, &'a Entry);
+
+const PARALLEL_THRESHOLD: usize = 50_000;
+const MAX_QUERY_THREADS: usize = 4;
+
+fn query_chunk<'a>(
+    entries: &'a [Entry],
+    needle: &str,
+    simple: bool,
+    pattern: &Pattern,
+) -> Vec<Candidate<'a>> {
+    let mut matcher = Matcher::default();
+    let mut buffer = Vec::new();
+    let mut candidates = Vec::new();
+
+    for entry in entries {
+        if simple && !is_subsequence_bytes(needle.as_bytes(), entry.name_lower.as_bytes()) {
+            continue;
+        }
+
+        let Some(score) =
+            pattern.score(Utf32Str::new(&entry.name_lower, &mut buffer), &mut matcher)
+        else {
+            continue;
+        };
+
+        candidates.push((score, path_depth(&entry.path), entry));
+    }
+
+    candidates
+}
 
 fn compare_candidates(
     (score_a, depth_a, entry_a): &Candidate<'_>,
@@ -86,11 +121,26 @@ fn compare_candidates(
         .then_with(|| entry_a.path.cmp(&entry_b.path))
 }
 
-fn is_subsequence(needle: &str, haystack: &str) -> bool {
-    let mut haystack = haystack.chars();
-    needle
-        .chars()
-        .all(|needle_character| haystack.any(|character| character == needle_character))
+fn is_subsequence_bytes(needle: &[u8], haystack: &[u8]) -> bool {
+    let mut start = 0;
+    for &byte in needle {
+        let Some(offset) = haystack[start..]
+            .iter()
+            .position(|candidate| *candidate == byte)
+        else {
+            return false;
+        };
+        start += offset + 1;
+    }
+    true
+}
+
+fn path_depth(path: &Path) -> usize {
+    path.as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .filter(|byte| **byte == b'/')
+        .count()
 }
 
 fn display_name(path: &Path) -> String {
@@ -110,8 +160,8 @@ mod tests {
             .map(|name| name.to_string_lossy().to_lowercase())
             .unwrap_or_default();
         Entry {
-            path,
-            name_lower,
+            path: path.into(),
+            name_lower: name_lower.into_boxed_str(),
             kind,
         }
     }
@@ -143,6 +193,28 @@ mod tests {
         assert_eq!(query(&entries, "a", 500).len(), 10);
         assert!(query(&entries, "   ", 10).is_empty());
         assert_eq!(query(&entries, "a", 0).len(), 1);
+    }
+
+    #[test]
+    fn byte_subsequence_handles_ascii_and_utf8_haystacks() {
+        assert!(is_subsequence_bytes(b"report", b"my-report.txt"));
+        assert!(!is_subsequence_bytes(b"report", b"my-reporx.bin"));
+        // ASCII bytes never appear inside a multibyte character.
+        assert!(!is_subsequence_bytes(b"a", "é".as_bytes()));
+        assert!(!is_subsequence_bytes(b"e", "é".as_bytes()));
+    }
+
+    #[test]
+    fn parallel_path_keeps_the_best_matches() {
+        let entries: Vec<Entry> = (0..60_000)
+            .map(|index| entry(&format!("/h/match-{index:05}.txt"), EntryKind::File))
+            .collect();
+
+        let got = query(&entries, "match", 5);
+        assert_eq!(got.len(), 5);
+        for (index, matched) in got.iter().enumerate() {
+            assert_eq!(matched.name, format!("match-{index:05}.txt"));
+        }
     }
 
     #[test]

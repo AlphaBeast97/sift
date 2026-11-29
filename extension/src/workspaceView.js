@@ -52,6 +52,7 @@ export const WorkspaceView = GObject.registerClass(
             this._selectedWindow = -1;
             this._open = false;
             this._prewarmed = false;
+            this._dirty = false;
             this._reloadId = 0;
             this._offset = 0;
             this._maxOffset = 0;
@@ -118,11 +119,11 @@ export const WorkspaceView = GObject.registerClass(
         open() {
             this._open = true;
             this._connectSignals();
-            if (this._prewarmed) {
+            if (this._prewarmed && this._cards.length > 0) {
                 this._prewarmed = false;
                 // The prewarm deliberately skips pruning; do it on the first
                 // real open if a window closed in the meantime.
-                if (this._hasPrunableWorkspace()) {
+                if (this._dirty || this._hasPrunableWorkspace()) {
                     this._rebuild();
                     return;
                 }
@@ -149,11 +150,24 @@ export const WorkspaceView = GObject.registerClass(
 
         close() {
             this._open = false;
-            if (this._prewarmed)
-                return;
-            this._disconnectSignals();
             this._endDragScroll();
-            this._clear();
+            if (this._reloadId) {
+                GLib.source_remove(this._reloadId);
+                this._reloadId = 0;
+                this._dirty = true;
+            }
+            // Keep the cards (and their painted window clones) alive for the
+            // next open. Rebuilding them reallocates every preview texture,
+            // which is the hitch the first workspace opens show. Signals stay
+            // connected and only mark the cards dirty; the next open rebuilds
+            // them once if anything changed while the view was hidden.
+            if (this._cards.length === 0) {
+                this._prewarmed = false;
+                this._dirty = false;
+                this._disconnectSignals();
+                return;
+            }
+            this._prewarmed = true;
         }
 
         syncSize() {
@@ -249,12 +263,14 @@ export const WorkspaceView = GObject.registerClass(
                 if (!this._hasTile(window))
                     this._scheduleReload();
             });
+            const titleId = window.connect('notify::title',
+                () => this._scheduleReload());
             const unmanagedId = window.connect('unmanaged', () => {
                 this._windowIds.delete(window);
                 this._scheduleReload();
             });
             this._windowIds.set(window,
-                [unmanagedId, minimizedId, shownId, workspaceId, sizeId]);
+                [unmanagedId, minimizedId, shownId, workspaceId, sizeId, titleId]);
         }
 
         _hasTile(window) {
@@ -341,6 +357,7 @@ export const WorkspaceView = GObject.registerClass(
         }
 
         _rebuild(selectedIndex = null, prune = true) {
+            this._dirty = false;
             if (prune)
                 this._pruneEmptyWorkspaces();
             this._clear();
@@ -1052,14 +1069,20 @@ export const WorkspaceView = GObject.registerClass(
         }
 
         _scheduleReload(delay = 0) {
-            if ((!this._open && !this._prewarmed) ||
-                this._reloadId || this._pruning)
+            if (!this._open) {
+                if (this._prewarmed)
+                    this._dirty = true;
+                return;
+            }
+            if (this._reloadId || this._pruning)
                 return;
 
             const reload = () => {
                 this._reloadId = 0;
-                if (this._open || this._prewarmed)
-                    this._rebuild(this._selected, this._open);
+                if (this._open)
+                    this._rebuild(this._selected, true);
+                else if (this._prewarmed)
+                    this._dirty = true;
             };
             this._reloadId = delay > 0
                 ? GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, delay, reload)
@@ -1079,6 +1102,7 @@ export const WorkspaceView = GObject.registerClass(
         destroy() {
             this._open = false;
             this._prewarmed = false;
+            this._dirty = false;
             this._disconnectSignals();
             this._endDragScroll();
             this._clear();

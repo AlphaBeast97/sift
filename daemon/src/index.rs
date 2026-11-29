@@ -15,8 +15,9 @@ pub enum EntryKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    pub path: PathBuf,
-    pub name_lower: String,
+    // Boxed so an entry is 40 bytes instead of 56 at a quarter million entries.
+    pub path: Box<Path>,
+    pub name_lower: Box<str>,
     pub kind: EntryKind,
 }
 
@@ -54,7 +55,12 @@ impl Index {
     }
 
     pub fn replace(&self, entries: Vec<Entry>, truncated: bool) {
-        *self.state.write().unwrap() = IndexState::new(entries, truncated);
+        // Free the old snapshot after releasing the lock; dropping a large
+        // index is slow and would stall the queries waiting behind the writer.
+        let mut state = self.state.write().unwrap();
+        let old = std::mem::replace(&mut *state, IndexState::new(entries, truncated));
+        drop(state);
+        drop(old);
     }
 
     pub fn len(&self) -> usize {
@@ -66,7 +72,7 @@ impl Index {
             .read()
             .unwrap()
             .entries
-            .binary_search_by(|entry| entry.path.as_path().cmp(path))
+            .binary_search_by(|entry| entry.path.as_ref().cmp(path))
             .is_ok()
     }
 
@@ -132,7 +138,7 @@ impl Index {
                     *is_root
                         || state
                             .entries
-                            .binary_search_by(|entry| entry.path.as_path().cmp(path))
+                            .binary_search_by(|entry| entry.path.as_ref().cmp(path))
                             .is_ok()
                 })
                 .collect::<Vec<_>>();
@@ -172,8 +178,8 @@ impl Index {
                 changed |= insert_entry(
                     &mut state,
                     Entry {
-                        name_lower: lower_name(&path),
-                        path,
+                        name_lower: lower_name(&path).into_boxed_str(),
+                        path: path.into(),
                         kind,
                     },
                     config.max_entries,
@@ -264,7 +270,7 @@ pub(crate) fn is_indexable(config: &Config, root: &Path, path: &Path, is_dir: bo
 }
 
 fn remove_subtree(entries: &mut Vec<Entry>, path: &Path) -> bool {
-    let start = entries.partition_point(|entry| entry.path.as_path() < path);
+    let start = entries.partition_point(|entry| entry.path.as_ref() < path);
     let mut end = start;
     while end < entries.len() && entries[end].path.starts_with(path) {
         end += 1;
@@ -319,8 +325,8 @@ fn walk_subtree(config: &Config, root: &Path, path: &Path, limit: usize) -> Vec<
         }
 
         entries.push(Entry {
-            path: entry.path().to_path_buf(),
-            name_lower: lower_name(entry.path()),
+            path: entry.path().into(),
+            name_lower: lower_name(entry.path()).into_boxed_str(),
             kind: if file_type.is_dir() {
                 EntryKind::Dir
             } else {
@@ -386,8 +392,12 @@ pub fn scan(config: &Config, cancel: &AtomicBool, progress: &AtomicUsize) -> Sca
                     EntryKind::File
                 };
                 entries.lock().unwrap().push(Entry {
-                    path: entry.path().to_path_buf(),
-                    name_lower: entry.file_name().to_string_lossy().to_lowercase(),
+                    path: entry.path().into(),
+                    name_lower: entry
+                        .file_name()
+                        .to_string_lossy()
+                        .to_lowercase()
+                        .into_boxed_str(),
                     kind,
                 });
 
@@ -403,12 +413,14 @@ pub fn scan(config: &Config, cancel: &AtomicBool, progress: &AtomicUsize) -> Sca
     let truncated = truncated.load(Ordering::Relaxed);
     if entries.len() > cap {
         entries.truncate(cap);
+        entries.shrink_to_fit();
         return ScanResult {
             entries,
             truncated: true,
         };
     }
 
+    entries.shrink_to_fit();
     ScanResult { entries, truncated }
 }
 
@@ -459,7 +471,7 @@ mod tests {
         let names: Vec<_> = found
             .entries
             .iter()
-            .map(|entry| entry.name_lower.as_str())
+            .map(|entry| entry.name_lower.as_ref())
             .collect();
         assert!(names.contains(&"visible.txt"));
         assert!(names.contains(&"target"));
@@ -488,7 +500,7 @@ mod tests {
             found
                 .entries
                 .iter()
-                .any(|entry| entry.name_lower == "ärger.txt")
+                .any(|entry| entry.name_lower.as_ref() == "ärger.txt")
         );
     }
 
@@ -552,8 +564,8 @@ mod tests {
 
         index.replace(
             vec![Entry {
-                path: PathBuf::from("/home/alice/a.txt"),
-                name_lower: "a.txt".to_owned(),
+                path: PathBuf::from("/home/alice/a.txt").into(),
+                name_lower: "a.txt".into(),
                 kind: EntryKind::File,
             }],
             true,
@@ -625,8 +637,8 @@ mod tests {
         cfg.max_entries = 1;
         let index = Index::new(
             vec![Entry {
-                path: a,
-                name_lower: "a.txt".to_owned(),
+                path: a.into(),
+                name_lower: "a.txt".into(),
                 kind: EntryKind::File,
             }],
             false,

@@ -4,6 +4,31 @@ All notable changes to Sift are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
 [Semantic Versioning](https://semver.org/).
 
+Query timings are the median of 100 runs over a synthetic 250,000-entry index,
+measured with `make perf` on GNOME Shell 51. Lower is better.
+
+## [Unreleased]
+
+### Changed
+
+- File search is up to five times faster on a full index, and the daemon uses
+  about 4 MiB less memory at rest.
+- App ranking is about 20% faster.
+
+### Fixed
+
+- Reopening the workspace view no longer rebuilds every window preview, which
+  removes the repeated animation stutter while a window is open.
+
+### Performance
+
+| Query | p50 | p95 |
+| --- | ---: | ---: |
+| Exact file name | 1.6ms | 2.3ms |
+| Broad prefix (`file-24`, nearly every entry matches) | 8.0ms | 10.3ms |
+| Fuzzy (`projfile`) | 1.9ms | 2.4ms |
+| Multi-word (`project 0421 file`) | 2.2ms | 3.9ms |
+
 ## [1.0.1] - 2026-11-28
 
 ### Fixed
@@ -12,6 +37,17 @@ All notable changes to Sift are recorded here. The format follows
 - System-wide installs explain that Sift is not in a distro repository yet and
   link to the release page for package updates.
 - Arch packages no longer print directory-permission warnings on install.
+
+### Performance
+
+The daemon is unchanged from 1.0.0; timings are repeated for comparison.
+
+| Query | p50 | p95 |
+| --- | ---: | ---: |
+| Exact file name | 8.6ms | 8.9ms |
+| Broad prefix (`file-24`, nearly every entry matches) | 24.1ms | 27.7ms |
+| Fuzzy (`projfile`) | 6.3ms | 7.1ms |
+| Multi-word (`project 0421 file`) | 10.4ms | 10.7ms |
 
 ## [1.0.0] - 2026-11-27
 
@@ -51,3 +87,12 @@ The first stable release.
 - Minimized windows stay on their workspace card.
 - The first workspace view shows the current windows.
 - Sift starts before the login animation and does not flash the GNOME overview.
+
+### Performance
+
+| Query | p50 | p95 |
+| --- | ---: | ---: |
+| Exact file name | 8.6ms | 8.9ms |
+| Broad prefix (`file-24`, nearly every entry matches) | 24.1ms | 27.7ms |
+| Fuzzy (`projfile`) | 6.3ms | 7.1ms |
+| Multi-word (`project 0421 file`) | 10.4ms | 10.7ms |

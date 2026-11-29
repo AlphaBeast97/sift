@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::OsString;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufReader, Read, Write};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -29,8 +30,101 @@ pub fn cache_path() -> PathBuf {
 }
 
 pub fn load(path: &Path, fingerprint: u64) -> Option<CachedIndex> {
-    let bytes = fs::read(path).ok()?;
-    parse(&bytes, fingerprint)
+    load_stream(path, fingerprint).ok()
+}
+
+fn load_stream(path: &Path, fingerprint: u64) -> io::Result<CachedIndex> {
+    let file = File::open(path)?;
+    let length = file.metadata()?.len();
+    let mut reader = BufReader::new(file);
+    let mut header = [0u8; 8];
+    reader.read_exact(&mut header)?;
+    if &header != MAGIC {
+        return Err(invalid_data("bad magic"));
+    }
+    if read_u32(&mut reader)? != VERSION {
+        return Err(invalid_data("bad version"));
+    }
+    if read_u64(&mut reader)? != fingerprint {
+        return Err(invalid_data("stale fingerprint"));
+    }
+
+    let count = read_u64(&mut reader)?;
+    if count > MAX_ENTRIES {
+        return Err(invalid_data("too many entries"));
+    }
+    let truncated = match read_u8(&mut reader)? {
+        0 => false,
+        1 => true,
+        _ => return Err(invalid_data("bad truncation flag")),
+    };
+
+    // Each entry needs at least five bytes, so a corrupt count cannot make the
+    // loader reserve more memory than the file can possibly contain.
+    let estimate = (count as usize).min((length / 5) as usize);
+    let mut entries = Vec::with_capacity(estimate);
+    for _ in 0..count {
+        let kind = match read_u8(&mut reader)? {
+            0 => EntryKind::File,
+            1 => EntryKind::Dir,
+            _ => return Err(invalid_data("bad entry kind")),
+        };
+
+        let path_length = read_u32(&mut reader)? as usize;
+        if path_length > MAX_PATH_LEN {
+            return Err(invalid_data("path too long"));
+        }
+        let mut bytes = vec![0u8; path_length];
+        reader.read_exact(&mut bytes)?;
+        let path = PathBuf::from(OsString::from_vec(bytes));
+        let name_lower = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+
+        if entries
+            .last()
+            .is_some_and(|previous: &Entry| previous.path.as_ref() >= path.as_path())
+        {
+            return Err(invalid_data("unsorted entries"));
+        }
+
+        entries.push(Entry {
+            path: path.into(),
+            name_lower: name_lower.into_boxed_str(),
+            kind,
+        });
+    }
+
+    let mut trailing = [0u8; 1];
+    if reader.read(&mut trailing)? != 0 {
+        return Err(invalid_data("trailing bytes"));
+    }
+
+    entries.shrink_to_fit();
+    Ok(CachedIndex { entries, truncated })
+}
+
+fn invalid_data(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
+}
+
+fn read_u8(reader: &mut impl Read) -> io::Result<u8> {
+    let mut bytes = [0u8; 1];
+    reader.read_exact(&mut bytes)?;
+    Ok(bytes[0])
+}
+
+fn read_u32(reader: &mut impl Read) -> io::Result<u32> {
+    let mut bytes = [0u8; 4];
+    reader.read_exact(&mut bytes)?;
+    Ok(u32::from_le_bytes(bytes))
+}
+
+fn read_u64(reader: &mut impl Read) -> io::Result<u64> {
+    let mut bytes = [0u8; 8];
+    reader.read_exact(&mut bytes)?;
+    Ok(u64::from_le_bytes(bytes))
 }
 
 #[cfg(test)]
@@ -82,101 +176,6 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
-fn parse(bytes: &[u8], fingerprint: u64) -> Option<CachedIndex> {
-    let mut reader = Reader::new(bytes);
-
-    if reader.take(MAGIC.len())? != MAGIC {
-        return None;
-    }
-    if reader.u32()? != VERSION {
-        return None;
-    }
-    if reader.u64()? != fingerprint {
-        return None;
-    }
-
-    let count = reader.u64()?;
-    if count > MAX_ENTRIES {
-        return None;
-    }
-    let truncated = match reader.u8()? {
-        0 => false,
-        1 => true,
-        _ => return None,
-    };
-
-    let mut entries = Vec::new();
-    for _ in 0..count {
-        let kind = match reader.u8()? {
-            0 => EntryKind::File,
-            1 => EntryKind::Dir,
-            _ => return None,
-        };
-
-        let length = reader.u32()? as usize;
-        if length > MAX_PATH_LEN {
-            return None;
-        }
-
-        let path = PathBuf::from(std::ffi::OsStr::from_bytes(reader.take(length)?));
-        let name_lower = path
-            .file_name()
-            .map(|name| name.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-
-        entries.push(Entry {
-            path,
-            name_lower,
-            kind,
-        });
-    }
-
-    if reader.remaining() != 0 {
-        return None;
-    }
-
-    // Lookups binary-search these paths, so an out-of-order cache is unusable.
-    if entries.windows(2).any(|pair| pair[0].path >= pair[1].path) {
-        return None;
-    }
-
-    Some(CachedIndex { entries, truncated })
-}
-
-struct Reader<'a> {
-    bytes: &'a [u8],
-    offset: usize,
-}
-
-impl<'a> Reader<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, offset: 0 }
-    }
-
-    fn take(&mut self, length: usize) -> Option<&'a [u8]> {
-        let end = self.offset.checked_add(length)?;
-        let slice = self.bytes.get(self.offset..end)?;
-        self.offset = end;
-        Some(slice)
-    }
-
-    fn u8(&mut self) -> Option<u8> {
-        Some(self.take(1)?[0])
-    }
-
-    fn u32(&mut self) -> Option<u32> {
-        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
-    }
-
-    fn u64(&mut self) -> Option<u64> {
-        Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
-    }
-
-    fn remaining(&self) -> usize {
-        self.bytes.len() - self.offset
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,8 +187,8 @@ mod tests {
             .map(|name| name.to_string_lossy().to_lowercase())
             .unwrap_or_default();
         Entry {
-            path,
-            name_lower,
+            path: path.into(),
+            name_lower: name_lower.into_boxed_str(),
             kind,
         }
     }

@@ -15,25 +15,30 @@ const SCORE = {
 export const LEARNED_THRESHOLD = 2;
 const LEARNED_BOOST = 1200;
 
+function isSeparator(character) {
+    return character === ' ' || character === '-' || character === '_' ||
+        character === '.' || character === '\t' || character === '\n' ||
+        character === '\r' || character === '\v' || character === '\f' ||
+        (character > '\x7f' && /\s/u.test(character));
+}
+
 function isWordStart(text, index) {
     if (index === 0)
         return true;
-    return /[\s\-_.]/u.test(text[index - 1]);
+    return isSeparator(text[index - 1]);
 }
 
 function endsWord(text, index) {
-    return index >= text.length || /[\s\-_.]/u.test(text[index]);
+    return index >= text.length || isSeparator(text[index]);
 }
 
 function isSubsequence(query, text) {
     let position = 0;
-    for (const character of text) {
-        if (character === query[position])
+    for (let index = 0; index < text.length && position < query.length; index++) {
+        if (text[index] === query[position])
             position++;
-        if (position === query.length)
-            return true;
     }
-    return false;
+    return position === query.length;
 }
 
 function score(record, query) {

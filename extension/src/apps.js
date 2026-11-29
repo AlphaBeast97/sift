@@ -19,7 +19,6 @@ export function normalizeApp(app) {
         lowerName: name.toLocaleLowerCase(),
         genericName,
         lowerGeneric: genericName.toLocaleLowerCase(),
-        keywords,
         lowerKeywords: keywords.map(keyword => keyword.toLocaleLowerCase()),
         lowerId: app.get_id().toLocaleLowerCase(),
         running: app.state !== Shell.AppState.STOPPED,

@@ -65,7 +65,9 @@ That moves the one-time first-paint cost out of the opening animation.
   where the desktop is up before the user presses Super.
 - The grid is painted at its own size, then the workspace cards at theirs,
   then the grid again. The first open of either view is a no-op resize.
-- The workspace cards are kept until the view is opened once.
+- The workspace cards are kept after they are built, including across close, so
+  later opens reuse their painted thumbnails. Signals mark them dirty and the
+  next open rebuilds only when a window changed.
 - The glass stays open until the first real close, so its clones and shader are
   not recreated on the first open. `close()` releases them afterwards.
 

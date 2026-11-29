@@ -44,4 +44,10 @@ export function run() {
         app('notes.desktop', 'Notes', {running: true}),
     ], 'not', 2);
     equal(running[0].id, 'notes.desktop');
+
+    const tab = rankApps([
+        app('tab.desktop', 'Zeta\tEditor'),
+        app('joined.desktop', 'ZetaEditor'),
+    ], 'editor', 2);
+    equal(tab[0].id, 'tab.desktop');
 }

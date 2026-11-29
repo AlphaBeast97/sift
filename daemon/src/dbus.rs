@@ -195,8 +195,8 @@ mod tests {
     fn query_returns_files_and_calculator_json() {
         let index = Arc::new(Index::new(
             vec![crate::index::Entry {
-                path: "/home/alice/report.pdf".into(),
-                name_lower: "report.pdf".to_owned(),
+                path: std::path::Path::new("/home/alice/report.pdf").into(),
+                name_lower: "report.pdf".into(),
                 kind: EntryKind::File,
             }],
             false,

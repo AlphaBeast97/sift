@@ -288,26 +288,26 @@ automatically.
 
 Measured with `make perf` on an Intel i5-8365U and GNOME Shell 51.1. The daemon
 numbers are the median of 100 queries over a synthetic 250,000-entry index. The
-shell numbers come from the headless harness at 1280x720 with 90 installed apps.
+shell numbers come from the headless harness at 1280x720 with 91 installed apps.
 Re-run the command on your machine; these are measurements, not estimates.
 
 | Daemon query | p50 | p95 |
 | --- | --- | --- |
-| Exact file name | 7.5ms | 8.9ms |
-| Broad prefix (`file-24`, nearly every entry matches) | 21.7ms | 23.2ms |
-| Fuzzy | 6.0ms | 7.3ms |
-| Multi-word | 9.5ms | 10.2ms |
+| Exact file name | 1.6ms | 2.3ms |
+| Broad prefix (`file-24`, nearly every entry matches) | 8.0ms | 10.3ms |
+| Fuzzy | 1.9ms | 2.4ms |
+| Multi-word | 2.2ms | 3.9ms |
 
 | Extension path | Time |
 | --- | --- |
-| Enable (disable to active) | 36.3ms |
-| First app snapshot, 90 apps | 2.9ms |
-| Cached app snapshot | 0.2ms |
+| Enable (disable to active) | 28.1ms |
+| First app snapshot, 91 apps | 0.2ms |
+| Cached app snapshot | 0.1ms |
 | App search, exact name | 0.1ms |
-| Warm search open | 2.7ms |
-| Typing an exact app name | 0.6ms |
-| First app-grid open, max frame | 17.7ms |
-| Prewarmed app-grid open | 27.4ms |
+| Warm search open | 3.1ms |
+| Typing an exact app name | 0.8ms |
+| First app-grid open, max frame | 17.0ms |
+| Prewarmed app-grid open | 22.3ms |
 
 `make perf` rebuilds the extension zip, runs the release Rust benchmark, and
 runs the headless shell benchmark; it prints both tables. Grid details and the
