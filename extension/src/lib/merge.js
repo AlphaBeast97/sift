@@ -36,6 +36,7 @@ export function fileRow(file, home) {
         title: file.name,
         subtitle: abbreviatePath(parentPath(file.path), home),
         path: file.path,
+        result: file.path,
         icon: file.kind === 'dir' ? 'folder-symbolic' : 'text-x-generic-symbolic',
     };
 }

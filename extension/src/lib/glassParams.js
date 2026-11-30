@@ -9,8 +9,6 @@ export const GLASS_STYLES = ['liquid', 'crystal', 'glow', 'flat'];
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const mix = (a, b, t) => a + (b - a) * t;
 const mixArray = (a, b, t) => a.map((value, i) => mix(value, b[i], t));
-const moreFill = (fill, amount) =>
-    [...fill.slice(0, 3), clamp(fill[3] + amount, 0, 1)];
 const lessFill = (fill, amount) =>
     [...fill.slice(0, 3), clamp(fill[3] - amount, 0, 1)];
 
@@ -111,6 +109,8 @@ export function glassParams({
         params.sheen = Math.max(params.sheen, 0.05);
         params.glow = Math.max(params.glow * 3, 0.10);
     } else if (params.style === 'flat') {
+        // Flat is a solid panel: no blur, refraction, rim or halo, and no
+        // translucency for the desktop to show through.
         params.blurRadius = 0;
         params.lens = 0;
         params.band = 0;
@@ -118,7 +118,7 @@ export function glassParams({
         params.sheen = 0;
         params.glow = 0;
         params.saturation = 1;
-        params.fill = moreFill(params.fill, 0.12);
+        params.fill = [...params.fill.slice(0, 3), 1];
     }
 
     return params;

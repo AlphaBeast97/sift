@@ -122,6 +122,10 @@ export function run() {
         'the halo is visible on light glass too');
     equal(flat.blurRadius, 0);
     equal(flat.rim, 0);
-    assert(flat.fill[3] > liquid.fill[3], 'flat keeps the most tint');
+    equal(flat.lens, 0);
+    equal(flat.glow, 0);
+    equal(flat.sheen, 0);
+    equal(flat.fill[3], 1);
+    assert(flat.fill[3] > liquid.fill[3], 'flat is the solid panel');
     equal(glassParams({mode: 'dark', style: 'frosted'}).style, 'liquid');
 }

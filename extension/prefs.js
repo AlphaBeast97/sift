@@ -45,7 +45,12 @@ function resetButton(settings, key) {
         css_classes: ['flat'],
     });
     button.sensitive = settings.get_user_value(key) !== null;
-    button.connect('clicked', () => settings.reset(key));
+    button.connect('clicked', () => {
+        // GSettings notifies asynchronously; disable now so a double click
+        // cannot reset the same key twice.
+        button.sensitive = false;
+        settings.reset(key);
+    });
     return button;
 }
 
@@ -454,6 +459,7 @@ function addIntRow(group, settings, key, title,
     row.add_suffix(scale);
     row.add_suffix(reset);
     group.add(row);
+    return row;
 }
 
 function daemonConfigPath() {
@@ -603,16 +609,16 @@ export default class SiftPreferences extends ExtensionPreferences {
             'Auto follows the system color scheme.',
             [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark'],
                 ['clear', 'Clear']]);
-        addIntRow(appearanceGroup, settings, 'glass-brightness',
-            'Dark glass brightness', {
+        const darkBrightnessRow = addIntRow(appearanceGroup, settings,
+            'glass-brightness', 'Dark glass brightness', {
                 lower: 0,
                 upper: 100,
                 step: 5,
                 subtitle: value => value <= 25 ? `Smoked (${value})` :
                     value >= 75 ? `Clear (${value})` : String(value),
             });
-        addIntRow(appearanceGroup, settings, 'glass-light-brightness',
-            'Light glass brightness', {
+        const lightBrightnessRow = addIntRow(appearanceGroup, settings,
+            'glass-light-brightness', 'Light glass brightness', {
                 lower: 0,
                 upper: 100,
                 step: 5,
@@ -629,12 +635,24 @@ export default class SiftPreferences extends ExtensionPreferences {
             step: 2,
             subtitle: value => `${value}px`,
         });
-        addIntRow(appearanceGroup, settings, 'glass-blur', 'Blur strength', {
-            lower: 0,
-            upper: 150,
-            step: 10,
-            subtitle: value => value === 0 ? 'Off' : `${value}%`,
-        });
+        const blurRow = addIntRow(appearanceGroup, settings, 'glass-blur',
+            'Blur strength', {
+                lower: 0,
+                upper: 150,
+                step: 10,
+                subtitle: value => value === 0 ? 'Off' : `${value}%`,
+            });
+
+        const syncGlassRows = () => {
+            const clear = settings.get_string('glass-mode') === 'clear';
+            const flat = settings.get_string('glass-style') === 'flat';
+            darkBrightnessRow.sensitive = !clear;
+            lightBrightnessRow.sensitive = !clear;
+            blurRow.sensitive = !flat;
+        };
+        settings.connect('changed::glass-mode', syncGlassRows);
+        settings.connect('changed::glass-style', syncGlassRows);
+        syncGlassRows();
 
         appearance.add(appearanceGroup);
 

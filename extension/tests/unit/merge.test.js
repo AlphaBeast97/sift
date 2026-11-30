@@ -46,7 +46,9 @@ export function run() {
     const fileRows = mergeRows({files: daemonFiles.map(f => fileRow(f, '/home/a'))}, 6);
     equal(fileRows[0].subtitle, '~');
     equal(fileRows[0].key, 'file:/home/a/report.pdf');
+    equal(fileRows[0].result, '/home/a/report.pdf');
     equal(fileRows[1].kind, 'dir');
+    equal(fileRows[1].result, '/home/a/docs');
     equal(fileRow({path: 'relative', name: 'x', kind: 'file'}, '/home/a'), null);
     equal(fileRow({path: '/a', name: '', kind: 'file'}, '/home/a'), null);
     equal(fileRow({path: '/a/b.txt', name: 'b.txt', kind: 'file'}, '/a').subtitle, '~');
