@@ -199,14 +199,16 @@ there is more.
 ## Updates
 
 Sift checks GitHub once a day while enabled, and whenever you open
-**Preferences → Updates**. A newer release shows a notification and an
-**Install update** button. The updater downloads the release, verifies
-`SHA256SUMS`, runs the same installer, and removes the temporary files. On
-Wayland, log out and back in after installing. Turn off **Check for updates
-automatically** to stop the background check; manual checks still work.
+**Preferences → About**. A newer release shows a notification and an
+**Install update** button. The About page also shows the available release's
+changelog; when Sift is up to date it shows a plain note instead. The updater
+downloads the release, verifies `SHA256SUMS`, runs the same installer, and
+removes the temporary files. On Wayland, log out and back in after installing.
+Turn off **Check for updates automatically** to stop the background check;
+manual checks still work.
 
 System-wide packages are not self-updated, and Sift is not in distro
-repositories yet. **Preferences → Updates** links to the release page; download
+repositories yet. **Preferences → About** links to the release page; download
 the new `.deb`, `.rpm`, or Arch package and install it with `apt`, `dnf`,
 `zypper`, or `pacman`. Do not also run the one-line installer: a home-folder
 copy takes precedence over the package.
@@ -219,12 +221,14 @@ gnome-extensions prefs sift@alphabeast97.github.io
 make prefs
 ```
 
-The window covers glass mode and brightness, glass style, animations, search
-panel height, maximum results, web search, settings panel search, the fullscreen
-guard, app-grid labels and order, learned-ranking clearing, the GNOME overview
-takeover, and all three shortcuts. A **Files** page configures the index and a
-**How to use** page covers shortcuts, navigation, calculator examples, the app
-grid, workspaces, privacy, and current limits. Changes apply live.
+The window covers glass mode, brightness, style, corner radius, blur strength,
+animations, search panel height, maximum results, web search, settings panel
+search, the fullscreen guard, app-grid labels, icon size, and order,
+learned-ranking clearing, the GNOME overview takeover, and all three shortcuts.
+An **About** page shows the version, links, update controls, and the available
+release's changelog. A **Files** page configures the index and a **How to use**
+page covers shortcuts, navigation, calculator examples, the app grid,
+workspaces, privacy, and current limits. Changes apply live.
 
 Extension settings are ordinary GSettings under
 `org.gnome.shell.extensions.sift` and can be scripted with `gsettings`.
@@ -293,10 +297,10 @@ Re-run the command on your machine; these are measurements, not estimates.
 
 | Daemon query | p50 | p95 |
 | --- | --- | --- |
-| Exact file name | 1.6ms | 2.3ms |
-| Broad prefix (`file-24`, nearly every entry matches) | 8.0ms | 10.3ms |
-| Fuzzy | 1.9ms | 2.4ms |
-| Multi-word | 2.2ms | 3.9ms |
+| Exact file name | 1.6ms | 2.1ms |
+| Broad prefix (`file-24`, nearly every entry matches) | 8.7ms | 13.8ms |
+| Fuzzy | 1.8ms | 1.9ms |
+| Multi-word | 2.4ms | 4.1ms |
 
 | Extension path | Time |
 | --- | --- |
@@ -340,7 +344,8 @@ so treat it as a trend rather than Sift's exact footprint.
   their glass with their own brightness sliders; Clear is a near-transparent
   veil that keeps the desktop visible, with clean light text and a filled
   selection. Liquid bends the backdrop at the rim, Crystal sharpens that bend
-  into a bright edge, Glow replaces the bend with a soft halo, and Flat skips
+  into a bright edge, Glow replaces the bend with a soft halo, and Flat is a
+  solid panel with no blur or desktop translucency.
 
 ## Development
 

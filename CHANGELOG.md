@@ -7,7 +7,7 @@ All notable changes to Sift are recorded here. The format follows
 Query timings are the median of 100 runs over a synthetic 250,000-entry index,
 measured with `make perf` on GNOME Shell 51. Lower is better.
 
-## [Unreleased]
+## [1.1.0] - 2026-11-30
 
 ### Added
 
@@ -18,6 +18,9 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ### Changed
 
+- Flat glass is a solid panel with no blur, refraction, rim, halo, or desktop
+  translucency. Its blur slider is disabled, and Clear disables both brightness
+  sliders because they do not affect it.
 - File search is up to five times faster on a full index, and the daemon uses
   about 4 MiB less memory at rest.
 - App ranking is about 20% faster.
@@ -26,15 +29,20 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 - Reopening the workspace view no longer rebuilds every window preview, which
   removes the repeated animation stutter while a window is open.
+- Ctrl+C copies the selected file or folder path. Calculator copy is unchanged.
+- Calculator unit results round to two decimals: `365 days to years` shows
+  `approx. 1 year` instead of `approx. 0.9993368817 years`.
+- Reset arrows disable immediately, so a double click cannot reset the same
+  setting twice.
 
 ### Performance
 
 | Query | p50 | p95 |
 | --- | ---: | ---: |
-| Exact file name | 1.6ms | 2.3ms |
-| Broad prefix (`file-24`, nearly every entry matches) | 8.0ms | 10.3ms |
-| Fuzzy (`projfile`) | 1.9ms | 2.4ms |
-| Multi-word (`project 0421 file`) | 2.2ms | 3.9ms |
+| Exact file name | 1.6ms | 2.1ms |
+| Broad prefix (`file-24`, nearly every entry matches) | 8.7ms | 13.8ms |
+| Fuzzy (`projfile`) | 1.8ms | 1.9ms |
+| Multi-word (`project 0421 file`) | 2.4ms | 4.1ms |
 
 ## [1.0.1] - 2026-11-28
 
