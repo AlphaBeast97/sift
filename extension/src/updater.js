@@ -113,7 +113,7 @@ export class Updater {
                     if (isNewer(tag, this._current)) {
                         this._state('available',
                             `Sift ${tag} is available (installed: ${this._current}).`,
-                            {tag});
+                            {tag, body: release.body ?? ''});
                     } else if (!quiet) {
                         this._state('current',
                             `Sift ${this._current} is up to date.`);

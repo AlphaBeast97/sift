@@ -185,6 +185,18 @@ export const AppGrid = GObject.registerClass(
             this._scheduleLayout();
         }
 
+        setIconSize(size) {
+            if (size === this._iconSize)
+                return;
+
+            this._iconSize = size;
+            this._grid.layout_manager.fixed_icon_size = size;
+            for (const tile of this._tiles)
+                tile.icon.setIconSize(size);
+            this._repage();
+            this._scheduleLayout();
+        }
+
         // The tile padding shrinks by exactly what the label adds, so the
         // style has to switch together with the label visibility.
         _syncLabelStyle() {

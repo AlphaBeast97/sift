@@ -40,6 +40,12 @@ export function run() {
     equal(dark50.blurRadius, 22);
     equal(dark100.blurRadius, 14);
     equal(dark0.radius, 18);
+    equal(glassParams({mode: 'dark', radius: 4}).radius, 4);
+    equal(glassParams({mode: 'dark', radius: 99}).radius, 32);
+    equal(glassParams({mode: 'dark', darkBrightness: 0,
+        blurScale: 0}).blurRadius, 0);
+    equal(glassParams({mode: 'dark', darkBrightness: 0,
+        blurScale: 150}).blurRadius, 45);
     almost(dark0.fill[3], 0.34);
     almost(dark100.fill[3], 0.24);
     equal(dark0.rimColour.join(','), '1,1,1');

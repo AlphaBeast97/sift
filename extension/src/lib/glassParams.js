@@ -56,6 +56,8 @@ export function glassParams({
     darkBrightness = 50,
     lightBrightness = 50,
     style = 'liquid',
+    radius = GLASS_RADIUS,
+    blurScale = 100,
 } = {}) {
     const clear = mode === 'clear';
     const dark = glassIsDark({mode, systemDark});
@@ -65,12 +67,14 @@ export function glassParams({
     const t = brightness / 100;
     const a = clear ? CLEAR : dark ? DARK.dark : LIGHT.dark;
     const b = clear ? CLEAR : dark ? DARK.clear : LIGHT.clear;
+    const blur = clear ? 6 : Math.round(mix(30, 14, t));
 
     const params = {
         brightness,
         style: GLASS_STYLES.includes(style) ? style : 'liquid',
-        radius: GLASS_RADIUS,
-        blurRadius: clear ? 6 : Math.round(mix(30, 14, t)),
+        radius: clamp(Math.round(radius), 0, 32),
+        blurRadius: clamp(Math.round(blur * clamp(blurScale, 0, 150) / 100),
+            0, 45),
         fill: mixArray(a.fill, b.fill, t),
         lo: mix(a.lo, b.lo, t),
         span: mix(a.span, b.span, t),

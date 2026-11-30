@@ -15,6 +15,8 @@ export function run() {
     equal(settings.get_int('glass-light-brightness'), 50);
     equal(settings.get_string('glass-mode'), 'auto');
     equal(settings.get_string('glass-style'), 'liquid');
+    equal(settings.get_int('glass-radius'), 18);
+    equal(settings.get_int('glass-blur'), 100);
     equal(settings.get_boolean('animations'), true);
     equal(settings.get_string('app-order'), 'az');
     equal(settings.get_int('max-results'), 6);
@@ -25,6 +27,7 @@ export function run() {
     equal(settings.get_boolean('settings-search'), false);
     equal(settings.get_boolean('fullscreen-guard'), true);
     equal(settings.get_boolean('grid-labels'), true);
+    equal(settings.get_int('grid-icon-size'), 96);
     equal(settings.get_boolean('disable-overview'), true);
     equal(settings.get_boolean('update-check'), true);
     equal(settings.get_strv('sift-search-shortcut').join(','), '<Control>space');
@@ -36,9 +39,12 @@ export function run() {
 
     equal(range('glass-brightness').join(','), '0,100');
     equal(range('glass-light-brightness').join(','), '0,100');
+    equal(range('glass-radius').join(','), '0,32');
+    equal(range('glass-blur').join(','), '0,150');
+    equal(range('grid-icon-size').join(','), '64,128');
     equal(range('max-results').join(','), '4,12');
     equal(range('search-height').join(','), '144,716');
 
     equal(schema.list_keys().sort().join(','),
-        'animations,app-order,disable-overview,fullscreen-guard,glass-brightness,glass-light-brightness,glass-mode,glass-style,grid-labels,max-results,search-height,settings-search,sift-apps-shortcut,sift-search-shortcut,sift-workspaces-shortcut,update-check,web-browser,web-search,web-search-engine');
+        'animations,app-order,disable-overview,fullscreen-guard,glass-blur,glass-brightness,glass-light-brightness,glass-mode,glass-radius,glass-style,grid-icon-size,grid-labels,max-results,search-height,settings-search,sift-apps-shortcut,sift-search-shortcut,sift-workspaces-shortcut,update-check,web-browser,web-search,web-search-engine');
 }

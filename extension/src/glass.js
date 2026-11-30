@@ -12,7 +12,7 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {GLASS_PAD, glassParams} from './lib/glassParams.js';
+import {GLASS_PAD, GLASS_RADIUS, glassParams} from './lib/glassParams.js';
 import {intersects, unionRect, windowPlaces} from './lib/windowStack.js';
 
 const UNIFORMS = `
@@ -352,6 +352,7 @@ export class GlassPanel {
         this._params = this._readParams();
 
         if (this._panel) {
+            this._panel.set_style(`border-radius: ${this._params.radius}px;`);
             if (this.fallback)
                 this._panel.add_style_class_name('sift-glass-fallback');
             else
@@ -393,6 +394,8 @@ export class GlassPanel {
             lightBrightness: this._settings
                 ? this._settings.get_int('glass-light-brightness') : 50,
             style: this._settings?.get_string('glass-style') ?? 'liquid',
+            radius: this._settings?.get_int('glass-radius') ?? GLASS_RADIUS,
+            blurScale: this._settings?.get_int('glass-blur') ?? 100,
         });
     }
 

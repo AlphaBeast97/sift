@@ -3,11 +3,13 @@ import Adw from 'gi://Adw';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Pango from 'gi://Pango';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import {findShortcutConflict, shortcutFromKey} from './src/lib/shortcuts.js';
+import {releaseMarkup} from './src/lib/releaseNotes.js';
 import {Updater} from './src/updater.js';
 import {usagePath} from './src/usage.js';
 
@@ -16,7 +18,8 @@ const BUS_PATH = '/io/github/alphabeast97/Sift';
 const BUS_IFACE = 'io.github.alphabeast97.Sift';
 const SETTINGS_KEYS = [
     'glass-brightness', 'glass-light-brightness', 'glass-mode',
-    'glass-style', 'animations', 'app-order', 'max-results',
+    'glass-style', 'glass-radius', 'glass-blur', 'animations', 'app-order',
+    'grid-icon-size', 'max-results',
     'search-height', 'web-search', 'web-search-engine', 'web-browser',
     'settings-search', 'fullscreen-guard', 'grid-labels', 'disable-overview',
     'update-check',
@@ -44,6 +47,13 @@ function resetButton(settings, key) {
     button.sensitive = settings.get_user_value(key) !== null;
     button.connect('clicked', () => settings.reset(key));
     return button;
+}
+
+function linkRow(title, subtitle, uri) {
+    const row = new Adw.ActionRow({title, subtitle, activatable: true});
+    row.add_suffix(new Gtk.Image({icon_name: 'adw-external-link-symbolic'}));
+    row.connect('activated', () => Gio.AppInfo.launch_default_for_uri(uri, null));
+    return row;
 }
 
 function gnomeBindings() {
@@ -613,6 +623,18 @@ export default class SiftPreferences extends ExtensionPreferences {
             'Liquid bends the rim, Crystal sharpens the edge, Glow adds a halo, Flat skips the blur.',
             [['liquid', 'Liquid'], ['crystal', 'Crystal'], ['glow', 'Glow'],
                 ['flat', 'Flat']]);
+        addIntRow(appearanceGroup, settings, 'glass-radius', 'Corner radius', {
+            lower: 0,
+            upper: 32,
+            step: 2,
+            subtitle: value => `${value}px`,
+        });
+        addIntRow(appearanceGroup, settings, 'glass-blur', 'Blur strength', {
+            lower: 0,
+            upper: 150,
+            step: 10,
+            subtitle: value => value === 0 ? 'Off' : `${value}%`,
+        });
 
         appearance.add(appearanceGroup);
 
@@ -694,6 +716,12 @@ export default class SiftPreferences extends ExtensionPreferences {
         settings.bind('grid-labels', labelsRow, 'active',
             Gio.SettingsBindFlags.DEFAULT);
         gridGroup.add(labelsRow);
+        addIntRow(gridGroup, settings, 'grid-icon-size', 'Icon size', {
+            lower: 64,
+            upper: 128,
+            step: 8,
+            subtitle: value => `${value}px`,
+        });
         addOrderRow(gridGroup, settings);
         behavior.add(gridGroup);
 
@@ -751,14 +779,25 @@ export default class SiftPreferences extends ExtensionPreferences {
         window.add(behavior);
         window.add(this._filesPage(window));
         window.add(this._howToPage(settings));
-        window.add(this._updatesPage(window, settings));
+        window.add(this._aboutPage(window, settings));
     }
 
-    _updatesPage(window, settings) {
+    _aboutPage(window, settings) {
         const page = new Adw.PreferencesPage({
-            title: 'Updates',
-            icon_name: 'software-update-available-symbolic',
+            title: 'About',
+            icon_name: 'help-about-symbolic',
         });
+
+        const about = new Adw.PreferencesGroup({title: 'Sift'});
+        about.add(valueRow('Sift', this.metadata.description));
+        about.add(valueRow('Version', this.metadata['version-name']));
+        about.add(linkRow('Release notes',
+            'Downloads and changes for every version.',
+            'https://github.com/AlphaBeast97/sift/releases/latest'));
+        about.add(linkRow('Report an issue',
+            'Bugs and feature requests on GitHub.',
+            'https://github.com/AlphaBeast97/sift/issues'));
+        page.add(about);
 
         const group = new Adw.PreferencesGroup({
             title: 'Sift updates',
@@ -772,9 +811,6 @@ export default class SiftPreferences extends ExtensionPreferences {
         settings.bind('update-check', autoRow, 'active',
             Gio.SettingsBindFlags.DEFAULT);
         group.add(autoRow);
-
-        group.add(valueRow('Installed version',
-            `Sift ${this.metadata['version-name']}`));
 
         const statusRow = valueRow('Status', 'Checking for updates…');
         const checkButton = new Gtk.Button({
@@ -791,6 +827,30 @@ export default class SiftPreferences extends ExtensionPreferences {
         statusRow.add_suffix(installButton);
         group.add(statusRow);
         page.add(group);
+
+        const changesGroup = new Adw.PreferencesGroup({
+            title: 'What\'s new',
+            description: 'Changes in the available release.',
+        });
+        const changes = new Gtk.Label({
+            label: 'Checking for updates…',
+            wrap: true,
+            wrap_mode: Pango.WrapMode.WORD_CHAR,
+            xalign: 0,
+            selectable: true,
+            margin_top: 10,
+            margin_bottom: 10,
+            margin_start: 12,
+            margin_end: 12,
+            css_classes: ['dim-label'],
+        });
+        changesGroup.add(new Gtk.ScrolledWindow({
+            child: changes,
+            height_request: 200,
+            hscrollbar_policy: Gtk.PolicyType.NEVER,
+            vscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
+        }));
+        page.add(changesGroup);
 
         const systemWide = (this.dir?.get_path?.() ?? '').startsWith('/usr/');
         const releasesUrl = 'https://github.com/AlphaBeast97/sift/releases/latest';
@@ -812,6 +872,20 @@ export default class SiftPreferences extends ExtensionPreferences {
                 checkButton.sensitive = !['checking', 'downloading', 'installing']
                     .includes(state.state);
                 installButton.sensitive = systemWide || state.state === 'available';
+                if (state.state === 'available') {
+                    changesGroup.description = `Changes in Sift ${state.tag}.`;
+                    if (state.body) {
+                        changes.set_markup(releaseMarkup(state.body));
+                        changes.remove_css_class('dim-label');
+                    } else {
+                        changes.label = 'See the release page for the changes.';
+                        changes.add_css_class('dim-label');
+                    }
+                } else if (state.state === 'current') {
+                    changesGroup.description = 'You are running the latest release.';
+                    changes.label = 'No update available. New releases appear here with their changelog.';
+                    changes.add_css_class('dim-label');
+                }
                 if (state.state === 'done')
                     window.add_toast(new Adw.Toast({title: state.message}));
             },
@@ -973,7 +1047,7 @@ export default class SiftPreferences extends ExtensionPreferences {
 
         const appearanceGroup = new Adw.PreferencesGroup({title: 'Appearance'});
         appearanceGroup.add(valueRow('Glass',
-            'Pick Auto, Light, Dark or Clear under Appearance. Auto follows the system color scheme. Dark and Light have their own brightness sliders; lower keeps the glass denser and higher shows more desktop. Clear is a nearly transparent veil with clean light text. Liquid bends the backdrop at the rim, Crystal sharpens that bend into a bright edge, Glow replaces it with a soft halo, and Flat skips the blur.'));
+            'Pick Auto, Light, Dark or Clear under Appearance. Auto follows the system color scheme. Dark and Light have their own brightness sliders; lower keeps the glass denser and higher shows more desktop. Corner radius and blur strength are adjustable too. Clear is a nearly transparent veil with clean light text. Liquid bends the backdrop at the rim, Crystal sharpens that bend into a bright edge, Glow replaces it with a soft halo, and Flat skips the blur.'));
         page.add(appearanceGroup);
 
         const searchGroup = new Adw.PreferencesGroup({title: 'Search'});

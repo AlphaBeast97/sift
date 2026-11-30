@@ -690,6 +690,33 @@ export async function run() {
     await Scripting.waitLeisure();
     await waitForGrid(api.appGrid._grid, 'grid icons fit their pages');
 
+    // The appearance sliders apply live, including while the grid is open.
+    const savedIconSize = api.settings.get_int('grid-icon-size');
+    api.settings.set_int('grid-icon-size', 112);
+    await waitFor(() => api.appGrid.iconSize === 112,
+        'the icon-size slider applies live', 2000);
+    await waitForGrid(api.appGrid._grid, 'grid fits the larger icons');
+    api.settings.set_int('grid-icon-size', savedIconSize);
+    await waitFor(() => api.appGrid.iconSize === savedIconSize,
+        'the icon size restores', 2000);
+    await waitForGrid(api.appGrid._grid, 'grid fits the restored icons');
+
+    const savedRadius = api.settings.get_int('glass-radius');
+    api.settings.set_int('glass-radius', 6);
+    await waitFor(() => api.glass._params.radius === 6,
+        'the corner-radius slider applies live', 2000);
+    assert(api.overlay._panel.get_style().includes('border-radius: 6px'),
+        'the panel CSS follows the shader radius');
+    api.settings.set_int('glass-radius', savedRadius);
+
+    const savedBlur = api.settings.get_int('glass-blur');
+    api.settings.set_int('glass-blur', 0);
+    await waitFor(() => api.glass.blurRadius === 0,
+        'the blur slider disables blur live', 2000);
+    api.settings.set_int('glass-blur', savedBlur);
+    await waitFor(() => api.glass.blurRadius > 0,
+        'the blur strength restores', 2000);
+
     const indicator = api.appGrid._indicators;
     assert(indicator.width > 0, 'page indicators have their dots');
     assert(Math.abs(indicator.x + indicator.width / 2 -

@@ -39,6 +39,20 @@
       <description>Liquid bends the backdrop at the rim, Crystal sharpens that bend into a thin bright edge, Glow drops the bend for a soft halo, and Flat uses a simple tint with no blur.</description>
     </key>
 
+    <key name="glass-radius" type="i">
+      <range min="0" max="32"/>
+      <default>18</default>
+      <summary>Glass corner radius</summary>
+      <description>Corner radius of the glass panel in logical pixels.</description>
+    </key>
+
+    <key name="glass-blur" type="i">
+      <range min="0" max="150"/>
+      <default>100</default>
+      <summary>Glass blur strength</summary>
+      <description>Blur strength as a percentage of the brightness-based default. 0 disables the blur.</description>
+    </key>
+
     <key name="animations" type="b">
       <default>true</default>
       <summary>Animate the overlay</summary>
@@ -111,6 +125,13 @@
       <default>true</default>
       <summary>Show app labels</summary>
       <description>Whether app names appear under icons in the app grid.</description>
+    </key>
+
+    <key name="grid-icon-size" type="i">
+      <range min="64" max="128"/>
+      <default>96</default>
+      <summary>App grid icon size</summary>
+      <description>Icon size in logical pixels in the app grid.</description>
     </key>
 
     <key name="disable-overview" type="b">

@@ -9,6 +9,13 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ## [Unreleased]
 
+### Added
+
+- Glass corner radius and blur strength sliders, and an app grid icon-size
+  slider.
+- The Updates page is now an About page that shows the available release's
+  changelog, with a plain note when Sift is up to date.
+
 ### Changed
 
 - File search is up to five times faster on a full index, and the daemon uses

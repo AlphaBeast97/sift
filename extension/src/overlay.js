@@ -41,7 +41,7 @@ const FILE_QUERY_LIMIT = 20;
 const PREWARM_DELAY_MS = 100;
 const GLASS_KEYS = new Set([
     'glass-brightness', 'glass-light-brightness', 'glass-mode',
-    'glass-style', 'animations',
+    'glass-style', 'glass-radius', 'glass-blur', 'animations',
 ]);
 
 export const SiftOverlay = GObject.registerClass({
@@ -233,6 +233,7 @@ export const SiftOverlay = GObject.registerClass({
         });
         this._grid = new AppGrid({
             apps,
+            iconSize: settings.get_int('grid-icon-size'),
             showLabels: settings.get_boolean('grid-labels'),
             order: settings.get_string('app-order'),
             settings,
@@ -315,6 +316,9 @@ export const SiftOverlay = GObject.registerClass({
         });
         this._gridLabelsId = settings.connect('changed::grid-labels', () => {
             this._grid?.setShowLabels(settings.get_boolean('grid-labels'));
+        });
+        this._gridIconSizeId = settings.connect('changed::grid-icon-size', () => {
+            this._grid?.setIconSize(settings.get_int('grid-icon-size'));
         });
         this._orderId = settings.connect('changed::app-order', () => {
             this._grid?.setOrder(settings.get_string('app-order'));
@@ -1128,6 +1132,10 @@ export const SiftOverlay = GObject.registerClass({
         if (this._gridLabelsId) {
             this._settings.disconnect(this._gridLabelsId);
             this._gridLabelsId = 0;
+        }
+        if (this._gridIconSizeId) {
+            this._settings.disconnect(this._gridIconSizeId);
+            this._gridIconSizeId = 0;
         }
         if (this._orderId) {
             this._settings.disconnect(this._orderId);
