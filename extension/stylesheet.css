@@ -301,6 +301,28 @@
     color: rgba(255, 255, 255, 0.45);
 }
 
+.sift-footer-hints {
+    spacing: 14px;
+}
+
+.sift-footer-item {
+    spacing: 4px;
+}
+
+.sift-footer-key {
+    font-size: 10px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.88);
+    background-color: rgba(255, 255, 255, 0.11);
+    border-radius: 4px;
+    padding: 1px 5px;
+}
+
+.sift-footer-action {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
 .sift-empty {
     padding: 0 16px;
 }
@@ -444,6 +466,15 @@
     color: rgba(0, 0, 0, 0.55);
 }
 
+.sift-light .sift-footer-key {
+    color: rgba(0, 0, 0, 0.85);
+    background-color: rgba(0, 0, 0, 0.08);
+}
+
+.sift-light .sift-footer-action {
+    color: rgba(0, 0, 0, 0.55);
+}
+
 .sift-light .sift-empty-title {
     color: rgba(0, 0, 0, 0.75);
 }
@@ -502,6 +533,15 @@
 .sift-clear .sift-workspace-empty,
 .sift-clear .sift-window-title {
     color: rgba(255, 255, 255, 0.80);
+}
+
+.sift-clear .sift-footer-key {
+    color: rgba(255, 255, 255, 0.95);
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.sift-clear .sift-footer-action {
+    color: rgba(255, 255, 255, 0.8);
 }
 
 .sift-clear .sift-row:hover {

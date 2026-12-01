@@ -45,6 +45,11 @@ async function closeOverlay(api, options) {
     await waitFor(() => !api.overlay.visible, 'the overlay closes', 2000);
 }
 
+function footerKeys(api) {
+    return api.overlay._footerHints.get_children()
+        .map(item => item.get_children()[0].text);
+}
+
 // Pages are laid out horizontally; an icon that outgrows its page or cell
 // overlaps the next page or the next icon.
 function gridFits(grid) {
@@ -597,6 +602,8 @@ export async function run() {
         'leaving clear drops the extra style');
 
     await openOverlay(api, 'search');
+    assert(footerKeys(api).includes('Ctrl+Space'),
+        'the search footer shows the preview shortcut');
     api.overlay.close();
     assert(api.overlay.closing, 'close reports the closing state');
     assert(!api.overlay.reactive, 'close releases input at once');
@@ -912,6 +919,8 @@ export async function run() {
     await waitFor(() => api.overlay.visible && api.overlay.view === 'workspace',
         'the first workspace open starts', 2000);
     await settle(api, 'the first workspace open settles');
+    assert(footerKeys(api).includes('Type'),
+        'the workspace footer shows the filter hint');
     await Scripting.waitTestWindows();
     const testWindow = global.get_window_actors()
         .map(actor => actor.meta_window)
@@ -938,6 +947,10 @@ export async function run() {
     // Typing filters the cards; Esc clears before closing.
     const tiles = api.workspaceView.cardRecords
         .flatMap(record => record.windows);
+    const cardSizes = api.workspaceView.cardRecords
+        .map(record => [record.card.width, record.card.height]);
+    const previewSizes = new Map(tiles.map(tile =>
+        [tile, [tile.preview.width, tile.preview.height]]));
     const testApp = Shell.WindowTracker.get_default()
         .get_window_app(testWindow);
     const testTitle = testWindow.get_title() ?? '';
@@ -951,6 +964,14 @@ export async function run() {
     assert(tiles.some(tile => tile.match), 'the filter finds a window');
     assert(tiles.every(tile => tile.tile.visible === tile.match),
         'non-matching windows are hidden');
+    assert(api.workspaceView.cardRecords.every((record, index) =>
+        record.card.width === cardSizes[index][0] &&
+        record.card.height === cardSizes[index][1]),
+    'filtering does not resize workspace cards');
+    assert(tiles.every(tile => !tile.tile.visible ||
+        (tile.preview.width === previewSizes.get(tile)[0] &&
+            tile.preview.height === previewSizes.get(tile)[1])),
+    'filtering does not resize visible previews');
     const selectedTile = api.workspaceView.cardRecords[
         api.workspaceView.selectedIndex]?.windows[
         api.workspaceView.selectedWindowIndex];

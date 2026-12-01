@@ -267,7 +267,7 @@ export const WorkspaceView = GObject.registerClass(
 
             this._filter = filter;
             this._applyFilter();
-            this._layout();
+            this._syncSelection();
         }
 
         _visibleWindows(card) {

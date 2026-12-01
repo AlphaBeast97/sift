@@ -43,6 +43,26 @@ const GLASS_KEYS = new Set([
     'glass-brightness', 'glass-light-brightness', 'glass-mode',
     'glass-style', 'glass-radius', 'glass-blur', 'animations',
 ]);
+const FOOTER_HINTS = {
+    search: [
+        ['↑↓', 'Navigate'],
+        ['Enter', 'Open'],
+        ['Ctrl+Space', 'Preview'],
+        ['Esc', 'Close'],
+    ],
+    grid: [
+        ['←→↑↓', 'Navigate'],
+        ['Enter', 'Open'],
+        ['Esc', 'Close'],
+    ],
+    workspace: [
+        ['Type', 'Filter'],
+        ['←→', 'Workspaces'],
+        ['↑↓', 'Windows'],
+        ['Enter', 'Open'],
+        ['Esc', 'Close'],
+    ],
+};
 
 export const SiftOverlay = GObject.registerClass({
     Signals: {
@@ -256,8 +276,8 @@ export const SiftOverlay = GObject.registerClass({
             x_expand: true,
         });
         this._footer = footer;
-        this._footerLabel = new St.Label({
-            style_class: 'sift-footer-hint',
+        this._footerHints = new St.BoxLayout({
+            style_class: 'sift-footer-hints',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
@@ -266,7 +286,7 @@ export const SiftOverlay = GObject.registerClass({
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
-        footer.add_child(this._footerLabel);
+        footer.add_child(this._footerHints);
         footer.add_child(this._statusLabel);
 
         this._content.add_child(entryBar);
@@ -285,9 +305,8 @@ export const SiftOverlay = GObject.registerClass({
         this._motion = new SpringDriver(this._panel, Object.values(this._springs),
             () => this._onMotionFrame());
 
-        this._footerLabel.text = '↑↓ Navigate · Enter Open · Esc Close';
+        this._setFooterHints(FOOTER_HINTS.search);
         this._syncFooter();
-
         Main.layoutManager.addChrome(this);
 
         this.connect('captured-event', (_actor, event) => {
@@ -1582,13 +1601,34 @@ export const SiftOverlay = GObject.registerClass({
         if (!grid && !workspace)
             this.refreshApps();
 
-        this._footerLabel.text = grid
-            ? '←→↑↓ Navigate · Enter Open · Esc Close'
-            : workspace
-                ? 'Type to filter · ←→ Workspaces · ↑↓ Windows · Enter Open · Esc Close'
-                : '↑↓ Navigate · Enter Open · Esc Close';
+        this._setFooterHints(grid
+            ? FOOTER_HINTS.grid
+            : workspace ? FOOTER_HINTS.workspace : FOOTER_HINTS.search);
         this._syncEmptyState();
         this._syncFooter();
+    }
+
+    _setFooterHints(hints) {
+        for (const child of this._footerHints.get_children())
+            child.destroy();
+
+        for (const [key, action] of hints) {
+            const item = new St.BoxLayout({
+                style_class: 'sift-footer-item',
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            item.add_child(new St.Label({
+                style_class: 'sift-footer-key',
+                text: key,
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
+            item.add_child(new St.Label({
+                style_class: 'sift-footer-action',
+                text: action,
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
+            this._footerHints.add_child(item);
+        }
     }
 
     _targetRect(view = this._view) {
