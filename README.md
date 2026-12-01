@@ -17,7 +17,7 @@
 
 Sift replaces the GNOME overview with a fast, local-first launcher. Press
 **Super**, type, and open an app, file, folder, settings panel, calculation, or
-web result. **Super+A** opens an A-Z app grid and **Super+Tab** opens a
+web result. **Super+A** opens an app grid and **Super+Tab** opens a
 workspace switcher with live window thumbnails. The interface and liquid glass
 run in GJS; file indexing, fuzzy matching, and calculations run in a small Rust
 daemon (`siftd`) so the shell stays responsive.
@@ -166,9 +166,14 @@ apps** under Search → Fullscreen to allow shortcuts there.
 
 The grid button in the search bar and the empty-state button open the grid.
 Arrows and paging keys move between tiles, an icon opens on **Enter**, and
-typing switches back to search. The grid is A-Z by default; **Order apps** under
-Search → App grid can sort by recent use, most used, or a blend of frequency and
-recency.
+typing switches back to search. Smart is the default order; **Order apps** under
+Search → App grid can also sort A-Z, by recent use, most used, or a custom order.
+
+Drag an app onto another app to create a folder, or onto a folder to add it.
+Open a folder to rename it, and drag an app out of a folder to remove it.
+Dragging a tile to a new position switches the grid to a custom order; the
+first reorder explains that once. In a folder, **Esc** returns to the full grid
+before it closes Sift.
 
 ### Workspaces and windows
 

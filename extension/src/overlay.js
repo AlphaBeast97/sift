@@ -1088,6 +1088,15 @@ export const SiftOverlay = GObject.registerClass({
         if (composing)
             return Clutter.EVENT_PROPAGATE;
 
+        // A folder rename entry owns typing and Enter; Escape cancels it.
+        if (this._view === 'grid' && this._grid?.renaming) {
+            if (symbol === 'Escape') {
+                this._grid.cancelRename();
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        }
+
         const ctrl = (state & Clutter.ModifierType.CONTROL_MASK) !== 0;
         const shift = (state & Clutter.ModifierType.SHIFT_MASK) !== 0;
         const action = resolveKey(symbol, {
@@ -1106,6 +1115,11 @@ export const SiftOverlay = GObject.registerClass({
             this._entry.text = '';
             return Clutter.EVENT_STOP;
         }
+
+        // Escape backs out of an open folder before closing the grid.
+        if (action === 'close' && this._view === 'grid' &&
+            this._grid?.closeFolder())
+            return Clutter.EVENT_STOP;
 
         if (action === 'search-type') {
             this._setView('search');

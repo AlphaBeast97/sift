@@ -6,6 +6,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
+import * as IconGrid from 'resource:///org/gnome/shell/ui/iconGrid.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as OverviewControls from 'resource:///org/gnome/shell/ui/overviewControls.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
@@ -48,6 +49,12 @@ async function closeOverlay(api, options) {
 function footerKeys(api) {
     return api.overlay._footerHints.get_children()
         .map(item => item.get_children()[0].text);
+}
+
+function centerOf(actor) {
+    const [x, y] = actor.get_transformed_position();
+    const [width, height] = actor.get_transformed_size();
+    return {x: x + width / 2, y: y + height / 2};
 }
 
 // Pages are laid out horizontally; an icon that outgrows its page or cell
@@ -846,6 +853,83 @@ export async function run() {
     assert(sample.running === running, 'running state updates in place');
     assert(!api.appGrid._dirty, 'an app state change leaves the grid alone');
 
+    // Folders: drop an app onto another, open, rename, and drag one out.
+    const layoutBefore = api.settings.get_string('app-grid-layout');
+    const orderBefore = api.settings.get_string('app-order');
+    const hintBefore = api.settings.get_boolean('app-grid-hint-seen');
+    const folderApps = api.appGrid._records
+        .filter(record => record.type === 'app').slice(0, 2);
+    assert(folderApps.length === 2, 'the grid has two apps to fold');
+    const targetTile = api.appGrid._tiles.find(tile =>
+        tile._siftId === folderApps[0].id);
+    api.appGrid._dragItem = folderApps[1];
+    assert(api.appGrid._onDragDrop(centerOf(targetTile)) ===
+        DND.DragDropResult.CONTINUE,
+    'the drop is handled and left to DND cleanup');
+    await Scripting.waitLeisure();
+
+    const folderItem = api.appGrid._records.find(record =>
+        record.type === 'folder');
+    assert(folderItem?.records.length === 2, 'two apps become a folder');
+    assert(JSON.parse(api.settings.get_string('app-grid-layout'))
+        .folders.length === 1, 'the folder is saved');
+
+    api.appGrid.select(api.appGrid._records.indexOf(folderItem));
+    api.overlay.handleKey('Return', 0);
+    await Scripting.waitLeisure();
+    assert(api.appGrid._header.visible, 'Enter opens the folder');
+    assert(api.appGrid._records.length === 2,
+        'the folder shows only its apps');
+
+    api.appGrid._beginRename();
+    api.appGrid._renameEntry.text = 'Test Folder';
+    api.appGrid._commitRename();
+    assert(api.appGrid._title.text === 'Test Folder',
+        'the folder can be renamed');
+
+    assert(api.overlay.handleKey('Escape', 0) === Clutter.EVENT_STOP,
+        'Escape leaves the folder before closing');
+    await Scripting.waitLeisure();
+    assert(api.overlay.visible && !api.appGrid._header.visible,
+        'the grid stays open after leaving a folder');
+
+    api.appGrid.openFolder(folderItem);
+    await Scripting.waitLeisure();
+    api.appGrid._dragItem = api.appGrid._records[0];
+    api.appGrid._onDragDrop(centerOf(api.appGrid._header));
+    await Scripting.waitLeisure();
+    assert(api.appGrid._records.every(record => record.type !== 'folder'),
+        'dragging the last member out dissolves the folder');
+    assert(!api.appGrid._header.visible,
+        'the grid returns after the folder dissolves');
+
+    // A first reorder switches to a saved Custom order.
+    api.appGrid._reorderTile(api.appGrid._records[0].id,
+        IconGrid.DragLocation.END_EDGE, api.appGrid._records.length - 1);
+    await Scripting.waitLeisure();
+    assert(api.settings.get_string('app-order') === 'custom',
+        'dragging switches the grid to Custom');
+    const customOrder = JSON.parse(
+        api.settings.get_string('app-grid-layout')).order;
+    assert(customOrder.length === api.appGrid._records.length,
+        'the custom order is saved');
+
+    // Put the shared settings and grid back for the rest of the run.
+    api.settings.set_string('app-order', orderBefore);
+    api.settings.set_string('app-grid-layout', layoutBefore);
+    api.settings.set_boolean('app-grid-hint-seen', hintBefore);
+    try {
+        const saved = JSON.parse(layoutBefore);
+        api.appGrid._gridLayout = {
+            folders: Array.isArray(saved.folders) ? saved.folders : [],
+            order: Array.isArray(saved.order) ? saved.order : [],
+        };
+    } catch {
+        api.appGrid._gridLayout = {folders: [], order: []};
+    }
+    api.appGrid.refresh();
+    await Scripting.waitLeisure();
+
     api.overlay.handleKey('Escape', 0);
     await waitFor(() => !api.overlay.visible, 'escape closes the grid');
     assert(api.glass.cloneCount === 0, 'clones removed on close');
@@ -853,7 +937,7 @@ export async function run() {
     // A mouse activation goes through Sift, so the grid closes like Enter.
     await openOverlay(api, 'grid');
     const clickedRecord = api.appGrid._records[0];
-    const clickedApp = clickedRecord.app;
+    const clickedApp = clickedRecord.record.app;
     const activateApp = clickedApp.activate;
     let activations = 0;
     clickedApp.activate = () => {
@@ -950,7 +1034,7 @@ export async function run() {
     const cardSizes = api.workspaceView.cardRecords
         .map(record => [record.card.width, record.card.height]);
     const previewSizes = new Map(tiles.map(tile =>
-        [tile, [tile.preview.width, tile.preview.height]]));
+        [tile.window, [tile.preview.width, tile.preview.height]]));
     const testApp = Shell.WindowTracker.get_default()
         .get_window_app(testWindow);
     const testTitle = testWindow.get_title() ?? '';
@@ -959,18 +1043,24 @@ export async function run() {
     assert(filter !== '', 'the test window has a searchable title or app');
     api.overlay.entry.text = filter;
     await Scripting.waitLeisure();
+    // Window signals can rebuild the cards while the filter settles; compare
+    // the current tiles so the check is about geometry, not object identity.
+    const filteredTiles = api.workspaceView.cardRecords
+        .flatMap(record => record.windows);
     assert(api.workspaceView._filter !== '',
         'typing filters the window cards');
-    assert(tiles.some(tile => tile.match), 'the filter finds a window');
-    assert(tiles.every(tile => tile.tile.visible === tile.match),
+    assert(filteredTiles.some(tile => tile.match),
+        'the filter finds a window');
+    assert(filteredTiles.every(tile => tile.tile.visible === tile.match),
         'non-matching windows are hidden');
     assert(api.workspaceView.cardRecords.every((record, index) =>
         record.card.width === cardSizes[index][0] &&
         record.card.height === cardSizes[index][1]),
     'filtering does not resize workspace cards');
-    assert(tiles.every(tile => !tile.tile.visible ||
-        (tile.preview.width === previewSizes.get(tile)[0] &&
-            tile.preview.height === previewSizes.get(tile)[1])),
+    assert(filteredTiles.every(tile => !tile.tile.visible ||
+        !previewSizes.has(tile.window) ||
+        (tile.preview.width === previewSizes.get(tile.window)[0] &&
+            tile.preview.height === previewSizes.get(tile.window)[1])),
     'filtering does not resize visible previews');
     const selectedTile = api.workspaceView.cardRecords[
         api.workspaceView.selectedIndex]?.windows[
@@ -982,7 +1072,9 @@ export async function run() {
     assert(api.overlay.visible && api.overlay.view === 'workspace',
         'clearing the filter keeps the workspace view open');
     assert(api.overlay.entry.text === '', 'Escape clears the filter');
-    assert(tiles.every(tile => tile.tile.visible), 'all windows return');
+    assert(api.workspaceView.cardRecords
+        .flatMap(record => record.windows)
+        .every(tile => tile.tile.visible), 'all windows return');
 
     // Moving a window updates the card it belongs to, and minimizing keeps
     // it there with an icon fallback like the dock.

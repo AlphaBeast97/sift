@@ -65,10 +65,23 @@
         <choice value="recent"/>
         <choice value="most-used"/>
         <choice value="smart"/>
+        <choice value="custom"/>
       </choices>
-      <default>'az'</default>
+      <default>'smart'</default>
       <summary>App grid order</summary>
-      <description>How the app grid sorts applications: A-Z, recent use, most used, or a smart blend of frequency and recency.</description>
+      <description>How the app grid sorts applications: A-Z, recent use, most used, a smart blend of frequency and recency, or the custom order set by dragging.</description>
+    </key>
+
+    <key name="app-grid-layout" type="s">
+      <default>'{}'</default>
+      <summary>App grid folders and custom order</summary>
+      <description>JSON storage for app grid folders and the top-level order used by Custom. Managed by dragging tiles in the app grid.</description>
+    </key>
+
+    <key name="app-grid-hint-seen" type="b">
+      <default>false</default>
+      <summary>Custom app order hint shown</summary>
+      <description>Whether the one-time note about dragging switching the grid to a custom order has been shown.</description>
     </key>
 
     <key name="max-results" type="i">

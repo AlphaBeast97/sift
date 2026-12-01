@@ -19,7 +19,7 @@ const BUS_IFACE = 'io.github.alphabeast97.Sift';
 const SETTINGS_KEYS = [
     'glass-brightness', 'glass-light-brightness', 'glass-mode',
     'glass-style', 'glass-radius', 'glass-blur', 'animations', 'app-order',
-    'grid-icon-size', 'max-results',
+    'app-grid-layout', 'app-grid-hint-seen', 'grid-icon-size', 'max-results',
     'search-height', 'web-search', 'web-search-engine', 'web-browser',
     'settings-search', 'fullscreen-guard', 'grid-labels', 'disable-overview',
     'update-check',
@@ -300,12 +300,13 @@ const ORDER_MODES = [
     ['recent', 'Recent'],
     ['most-used', 'Most used'],
     ['smart', 'Smart'],
+    ['custom', 'Custom'],
 ];
 
 function addOrderRow(group, settings) {
     const row = new Adw.ComboRow({
         title: 'Order apps',
-        subtitle: 'Smart puts frequently and recently used apps first.',
+        subtitle: 'Smart is the default. Dragging an app switches to Custom.',
         model: new Gtk.StringList({
             strings: ORDER_MODES.map(([, label]) => label),
         }),
@@ -1090,8 +1091,8 @@ export default class SiftPreferences extends ExtensionPreferences {
             'Start typing in the grid to return to search with that text.'));
         gridGroup.add(valueRow('Open or manage an app',
             'Enter opens the app. Ctrl+Enter or middle-click opens a new window when supported. Right-click for app actions.'));
-        gridGroup.add(valueRow('Order apps',
-            'A-Z is the default. Recent, Most used and Smart use local launch counts; change the order under Search → App grid.'));
+        gridGroup.add(valueRow('Folders and order',
+            'Drag an app onto another to make a folder, or onto a folder to add it. Open a folder to rename it; drag apps out of it to remove them. Dragging to a new position switches the grid to Custom. The first drag explains this once. Recent, Most used and Smart use local launch counts and stay sorted by their own rules.'));
         page.add(gridGroup);
 
         const workspaceGroup = new Adw.PreferencesGroup({title: 'Windows and workspaces'});

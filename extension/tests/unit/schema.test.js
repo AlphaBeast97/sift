@@ -18,7 +18,9 @@ export function run() {
     equal(settings.get_int('glass-radius'), 18);
     equal(settings.get_int('glass-blur'), 100);
     equal(settings.get_boolean('animations'), true);
-    equal(settings.get_string('app-order'), 'az');
+    equal(settings.get_string('app-order'), 'smart');
+    equal(settings.get_string('app-grid-layout'), '{}');
+    equal(settings.get_boolean('app-grid-hint-seen'), false);
     equal(settings.get_int('max-results'), 6);
     equal(settings.get_int('search-height'), 404);
     equal(settings.get_boolean('web-search'), false);
@@ -46,5 +48,5 @@ export function run() {
     equal(range('search-height').join(','), '144,716');
 
     equal(schema.list_keys().sort().join(','),
-        'animations,app-order,disable-overview,fullscreen-guard,glass-blur,glass-brightness,glass-light-brightness,glass-mode,glass-radius,glass-style,grid-icon-size,grid-labels,max-results,search-height,settings-search,sift-apps-shortcut,sift-search-shortcut,sift-workspaces-shortcut,update-check,web-browser,web-search,web-search-engine');
+        'animations,app-grid-hint-seen,app-grid-layout,app-order,disable-overview,fullscreen-guard,glass-blur,glass-brightness,glass-light-brightness,glass-mode,glass-radius,glass-style,grid-icon-size,grid-labels,max-results,search-height,settings-search,sift-apps-shortcut,sift-search-shortcut,sift-workspaces-shortcut,update-check,web-browser,web-search,web-search-engine');
 }

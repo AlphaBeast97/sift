@@ -4,6 +4,7 @@ import {run as fullscreen} from './fullscreen.test.js';
 import {run as geometry} from './geometry.test.js';
 import {run as glassParams} from './glassParams.test.js';
 import {run as gridMath} from './gridMath.test.js';
+import {run as gridModel} from './gridModel.test.js';
 import {run as keys} from './keys.test.js';
 import {run as merge} from './merge.test.js';
 import {run as releaseNotes} from './releaseNotes.test.js';
@@ -31,6 +32,7 @@ const tests = [
     ['shortcuts', shortcuts],
     ['spring', spring],
     ['gridMath', gridMath],
+    ['gridModel', gridModel],
     ['usage', usage],
     ['update', update],
     ['webSearch', webSearch],
