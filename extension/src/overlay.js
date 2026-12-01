@@ -1194,6 +1194,9 @@ export const SiftOverlay = GObject.registerClass({
             case 'copy':
                 this._copySelected();
                 break;
+            case 'preview':
+                this._previewSelected();
+                break;
             case 'next':
             case 'down':
                 this._results.move(1);
@@ -1326,6 +1329,38 @@ export const SiftOverlay = GObject.registerClass({
             return;
 
         St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, String(result));
+    }
+
+    _previewSelected() {
+        const row = this._results.selectedRow;
+        if (row?.kind !== 'file' ||
+            !Gio.File.new_for_path(row.path).query_exists(null))
+            return;
+
+        const uri = Gio.File.new_for_path(row.path).get_uri();
+        this.close({then: () => this._showPreview(uri)});
+    }
+
+    _showPreview(uri) {
+        // Sushi owns the preview window and its own navigation. It is
+        // optional, so a missing service just means no preview.
+        Gio.DBus.session?.call(
+            'org.gnome.NautilusPreviewer',
+            '/org/gnome/NautilusPreviewer',
+            'org.gnome.NautilusPreviewer2',
+            'ShowFile',
+            new GLib.Variant('(ssbs)', [uri, '', true, '']),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (connection, result) => {
+                try {
+                    connection.call_finish(result);
+                } catch {
+                    // No Sushi, no preview.
+                }
+            });
     }
 
     _activateRow(row, {newWindow = false} = {}) {

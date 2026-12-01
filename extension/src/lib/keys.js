@@ -79,6 +79,9 @@ export function resolveKey(symbol, {ctrl = false, shift = false, preedit = false
     if (symbol === 'c' && ctrl)
         return selectedKind === 'calc' ? 'copy' : null;
 
+    if (symbol === 'space' && ctrl)
+        return selectedKind === 'file' ? 'preview' : null;
+
     if (ctrl)
         return null;
 

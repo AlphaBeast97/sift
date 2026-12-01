@@ -1074,7 +1074,7 @@ export default class SiftPreferences extends ExtensionPreferences {
         searchGroup.add(valueRow('Move around',
             '↑/↓ or Tab/Shift+Tab move, Page Up/Page Down jump, and Home/End go to the first or last result.'));
         searchGroup.add(valueRow('Open a result',
-            'Enter opens the selected app or file. Ctrl+Enter opens apps in a new window and reveals files in the file manager. Esc closes Sift.'));
+            'Enter opens the selected app or file. Ctrl+Enter opens apps in a new window and reveals files in the file manager. Ctrl+Space previews a file with GNOME Sushi when it is installed. Esc closes Sift.'));
         searchGroup.add(valueRow('Calculator',
             'Try 2+2*3, 15% of 80, 1 km to m or 2 hours in minutes. Enter or Ctrl+C copies the result.'));
         searchGroup.add(valueRow('Web results',

@@ -14,6 +14,7 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 - Type in the workspace view to filter windows by title or app name. Matching
   windows are highlighted and Enter focuses the first match; Esc clears the
   filter before closing the view.
+- Ctrl+Space previews the selected file with GNOME Sushi when it is installed.
 
 ## [1.1.0] - 2026-11-30
 

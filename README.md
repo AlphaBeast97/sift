@@ -134,6 +134,7 @@ the overview disabled, the default shortcuts are:
 | Move the selection | **Up/Down**, **Tab**, **Page Up/Page Down**, **Home/End** |
 | Open the selected item | **Enter** |
 | Open a new app window, or reveal a file | **Ctrl+Enter** |
+| Preview the selected file | **Ctrl+Space** |
 | Copy the selected calculation | **Ctrl+C** |
 | Close the panel | **Escape** |
 
@@ -151,7 +152,8 @@ apps** under Search → Fullscreen to allow shortcuts there.
   folder names and evaluate arithmetic and unit expressions.
 - **Enter** opens an app or file; on a calculation it copies the result and
   closes. **Ctrl+Enter** opens a new app window or reveals a file in the file
-  manager. **Ctrl+C** copies the selected calculation.
+  manager. **Ctrl+C** copies the selected calculation. **Ctrl+Space** previews
+  the selected file with GNOME Sushi when it is installed.
 - Web results are off by default. Turn on **Search the web** under Search → Web,
   then type an address such as `example.com`, or a phrase to get a last
   **Search the web** row. Sift never contacts the network by itself.

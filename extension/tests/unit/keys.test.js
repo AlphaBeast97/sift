@@ -9,6 +9,9 @@ export function run() {
     equal(resolveKey('Return', {ctrl: true, selectedKind: 'file', view: 'search'}), 'activate-new');
     equal(resolveKey('c', {ctrl: true, selectedKind: 'calc', view: 'search'}), 'copy');
     equal(resolveKey('c', {ctrl: true, selectedKind: 'app', view: 'search'}), null);
+    equal(resolveKey('space', {ctrl: true, selectedKind: 'file', view: 'search'}), 'preview');
+    equal(resolveKey('space', {ctrl: true, selectedKind: 'dir', view: 'search'}), null);
+    equal(resolveKey('space', {ctrl: true, selectedKind: 'calc', view: 'search'}), null);
     equal(resolveKey('Tab', {view: 'search'}), 'next');
     equal(resolveKey('Tab', {shift: true, view: 'search'}), 'prev');
     equal(resolveKey('Page_Down', {view: 'search'}), 'page-next');
