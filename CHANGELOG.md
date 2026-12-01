@@ -15,8 +15,9 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
   windows are highlighted and Enter focuses the first match; Esc clears the
   filter before closing the view.
 - Ctrl+Space previews the selected file with GNOME Sushi when it is installed.
-- App grid folders: drag an app onto another to group them, open a folder to
-  rename it, and drag apps out to remove them.
+- App grid folders: drag an app onto another to group them. A folder opens as
+  a floating panel over the grid; click its name to rename it, and drag apps
+  out to remove them.
 - Drag app tiles to reorder the grid. The first reorder switches to a Custom
   order and explains the change once.
 

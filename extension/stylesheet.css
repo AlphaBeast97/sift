@@ -163,21 +163,39 @@
 }
 
 /* Folders share the app tile geometry: icon square, then the same label. */
-.sift-folder-header {
-    padding: 0 16px 0 8px;
+.sift-folder-backdrop {
+    background-color: rgba(0, 0, 0, 0.35);
+}
+
+.sift-folder-panel {
+    background-color: rgba(26, 26, 30, 0.97);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 18px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+.sift-folder-panel-header {
+    padding: 0 10px;
     spacing: 6px;
 }
 
-.sift-folder-back,
-.sift-folder-rename {
+.sift-folder-back {
     padding: 4px 8px;
     border-radius: 6px;
     color: rgba(255, 255, 255, 0.78);
 }
 
-.sift-folder-back:hover,
-.sift-folder-rename:hover {
+.sift-folder-back:hover {
     background-color: rgba(255, 255, 255, 0.12);
+}
+
+.sift-folder-title-button {
+    padding: 4px 8px;
+    border-radius: 6px;
+}
+
+.sift-folder-title-button:hover {
+    background-color: rgba(255, 255, 255, 0.10);
 }
 
 .sift-folder-title {
@@ -209,7 +227,6 @@
 }
 
 .sift-folder-label {
-    font-size: 11px;
     color: rgba(255, 255, 255, 0.92);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
 }
@@ -218,8 +235,16 @@
     opacity: 0.5;
 }
 
+.sift-light .sift-folder-backdrop {
+    background-color: rgba(0, 0, 0, 0.18);
+}
+
+.sift-light .sift-folder-panel {
+    background-color: rgba(250, 250, 252, 0.97);
+    border-color: rgba(0, 0, 0, 0.12);
+}
+
 .sift-light .sift-folder-back,
-.sift-light .sift-folder-rename,
 .sift-light .sift-folder-title,
 .sift-light .sift-folder-label {
     color: rgba(0, 0, 0, 0.85);
@@ -227,7 +252,7 @@
 }
 
 .sift-light .sift-folder-back:hover,
-.sift-light .sift-folder-rename:hover,
+.sift-light .sift-folder-title-button:hover,
 .sift-light .sift-folder-tile:hover,
 .sift-light .sift-folder-tile:focus {
     background-color: rgba(0, 0, 0, 0.08);
@@ -238,7 +263,6 @@
 }
 
 .sift-clear .sift-folder-back,
-.sift-clear .sift-folder-rename,
 .sift-clear .sift-folder-title,
 .sift-clear .sift-folder-label {
     color: rgba(255, 255, 255, 0.95);

@@ -170,10 +170,10 @@ typing switches back to search. Smart is the default order; **Order apps** under
 Search → App grid can also sort A-Z, by recent use, most used, or a custom order.
 
 Drag an app onto another app to create a folder, or onto a folder to add it.
-Open a folder to rename it, and drag an app out of a folder to remove it.
-Dragging a tile to a new position switches the grid to a custom order; the
-first reorder explains that once. In a folder, **Esc** returns to the full grid
-before it closes Sift.
+A folder opens as a floating panel over the grid; click its name to rename it,
+and drag an app out of the panel to remove it. Dragging a tile to a new position
+switches the grid to a custom order; the first reorder explains that once. With
+a folder open, **Esc** closes the panel before it closes Sift.
 
 ### Workspaces and windows
 

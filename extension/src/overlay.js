@@ -1716,8 +1716,6 @@ export const SiftOverlay = GObject.registerClass({
         this._grid.set_position(8, 0);
         this._grid.set_size(viewWidth, viewHeight);
         this._grid.syncSize();
-        this._workspaceView.set_position(8, 0);
-        this._workspaceView.set_size(viewWidth, viewHeight);
         this._workspaceView.syncSize();
     }
 

@@ -12,6 +12,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PageIndicators from 'resource:///org/gnome/shell/ui/pageIndicators.js';
 
 import {FolderTile} from './folderTile.js';
+import {FolderView} from './folderView.js';
 import {
     addToFolder,
     appKey,
@@ -30,7 +31,6 @@ const CHUNK_SIZE = 4;
 const SCROLL_TIMEOUT = 150;
 const SPACING = 8;
 const INDICATOR_HEIGHT = 28;
-const FOLDER_HEADER_HEIGHT = 40;
 
 export const AppGrid = GObject.registerClass(
     class AppGrid extends St.BoxLayout {
@@ -59,13 +59,8 @@ export const AppGrid = GObject.registerClass(
                     if (text === JSON.stringify(this._gridLayout))
                         return;
                     this._gridLayout = parseGridLayout(text);
-                    if (this._folderId && !this._gridLayout.folders.some(
-                        folder => folder.id === this._folderId))
-                        this.cancelRename();
                     this._reloadItems();
                 });
-            this._folderId = null;
-            this._renaming = false;
             this._dragItem = null;
             this._dragTile = null;
             this._dragMonitor = null;
@@ -102,52 +97,6 @@ export const AppGrid = GObject.registerClass(
             this._grid.layout_manager.columns_per_page = this._columns;
             this._grid.layout_manager.rows_per_page = this._rows;
 
-            this._header = new St.BoxLayout({
-                style_class: 'sift-folder-header',
-                visible: false,
-                x_expand: true,
-                y_align: Clutter.ActorAlign.CENTER,
-            });
-            this._backButton = new St.Button({
-                style_class: 'sift-folder-back',
-                can_focus: false,
-                child: new St.Label({text: '‹ All apps'}),
-                accessible_name: 'All apps',
-            });
-            this._backButton.connect('clicked', () => this.closeFolder());
-            this._title = new St.Label({
-                style_class: 'sift-folder-title',
-                x_expand: true,
-                y_align: Clutter.ActorAlign.CENTER,
-            });
-            this._renameButton = new St.Button({
-                style_class: 'sift-folder-rename',
-                can_focus: false,
-                child: new St.Icon({
-                    icon_name: 'document-edit-symbolic',
-                    icon_size: 14,
-                }),
-                accessible_name: 'Rename folder',
-            });
-            this._renameButton.connect('clicked', () => this._beginRename());
-            this._renameEntry = new St.Entry({
-                style_class: 'sift-folder-rename-entry',
-                visible: false,
-                x_expand: true,
-                can_focus: true,
-                accessible_name: 'Folder name',
-            });
-            this._renameEntry.clutter_text.connect('activate',
-                () => this._commitRename());
-            this._renameEntry.connect('notify::has-key-focus', () => {
-                if (this._renaming && !this._renameEntry.has_key_focus())
-                    this._commitRename();
-            });
-            this._header.add_child(this._backButton);
-            this._header.add_child(this._title);
-            this._header.add_child(this._renameButton);
-            this._header.add_child(this._renameEntry);
-
             this._scroll = new St.ScrollView({
                 style_class: 'sift-app-grid-scroll',
                 x_expand: true,
@@ -158,7 +107,6 @@ export const AppGrid = GObject.registerClass(
                 vscrollbar_policy: St.PolicyType.NEVER,
                 child: this._grid,
             });
-            this.add_child(this._header);
             this.add_child(this._scroll);
 
             // Native scrolling freezes between pages. Turn wheel and touchpad
@@ -178,6 +126,21 @@ export const AppGrid = GObject.registerClass(
                 (_indicators, page) => this.goToPage(page));
             this.add_child(this._indicators);
 
+            this._folderView = new FolderView({
+                iconSize,
+                showLabels,
+                animationsEnabled: () => this._animationsEnabled(),
+                onActivate: (record, options) =>
+                    this._onActivate?.(record, options),
+                onRename: name => this._renameFolder(name),
+                onReorder: (appId, targetId) =>
+                    this._reorderFolderApp(appId, targetId),
+                onRemove: appId => this._removeFolderApp(appId),
+                onClose: () => this.closeFolder(),
+                onMenuClose: () => this._onClose?.(),
+            });
+            this.add_child(this._folderView);
+
             this._grid.connect('pages-changed', () => this._syncPages());
             this._grid.connect('notify::allocation', () => this._scheduleLayout());
 
@@ -185,42 +148,27 @@ export const AppGrid = GObject.registerClass(
             this.syncSize();
         }
 
-        // The folder header takes its height from the grid area, so the
-        // icon grid has to repage when the header appears or goes away.
-        _adaptGrid() {
-            if (this._destroyed)
-                return;
-            const headerHeight = this._header.visible
-                ? FOLDER_HEADER_HEIGHT : 0;
-            const height = this.height - INDICATOR_HEIGHT - headerHeight;
-            if (this.width > 0 && height > 0)
-                this._grid.layout_manager.adaptToSize(this.width, height);
-        }
-
         // The scroll view is the grid's viewport and the indicators sit below
         // it; sizing both here keeps the icon grid's page height stable from
         // its first allocation, instead of growing it frame by frame.
         syncSize() {
-            this._adaptGrid();
             const width = Math.max(0, this.width);
             const height = Math.max(0, this.height);
-            const headerHeight = this._header.visible
-                ? FOLDER_HEADER_HEIGHT : 0;
-            const scrollHeight = Math.max(0,
-                height - INDICATOR_HEIGHT - headerHeight);
+            const scrollHeight = Math.max(0, height - INDICATOR_HEIGHT);
+            if (width > 0 && scrollHeight > 0)
+                this._grid.layout_manager.adaptToSize(width, scrollHeight);
+
             const dotsWidth = this._indicators.get_children().reduce(
                 (total, dot) => total + (dot.width ||
                     Math.max(0, dot.get_preferred_width(-1)[1])), 0);
             const indicatorWidth = Math.min(width, Math.max(0, dotsWidth));
 
-            this._header.set_size(width, headerHeight);
-            this._header.set_position(0, 0);
-            this._scroll.set_position(0, headerHeight);
+            this._scroll.set_position(0, 0);
             this._scroll.set_size(width, scrollHeight);
             this._indicators.set_size(indicatorWidth, INDICATOR_HEIGHT);
             this._indicators.set_position(
-                Math.floor((width - indicatorWidth) / 2),
-                headerHeight + scrollHeight);
+                Math.floor((width - indicatorWidth) / 2), scrollHeight);
+            this._folderView.syncSize(width, height);
         }
 
         get itemCount() {
@@ -228,7 +176,8 @@ export const AppGrid = GObject.registerClass(
         }
 
         get selectedIndex() {
-            return this._selected;
+            return this._folderView.isOpen
+                ? this._folderView.selectedIndex : this._selected;
         }
 
         get iconSize() {
@@ -277,33 +226,12 @@ export const AppGrid = GObject.registerClass(
         _reloadItems() {
             this._normalizeLayout();
 
-            if (this._folderId &&
-                !this._gridLayout.folders.some(folder => folder.id === this._folderId)) {
-                this._folderId = null;
-                this._syncFolderHeader();
-            }
-
             const sorted = this._apps
                 ? this._apps.gridApps(this._order === 'custom' ? 'az' : this._order)
                 : [];
-            if (this._folderId) {
-                const folder = this._gridLayout.folders.find(item =>
-                    item.id === this._folderId);
-                const byId = new Map(sorted.map(record => [record.id, record]));
-                this.setApps(folder.apps
-                    .map(id => byId.get(id))
-                    .filter(Boolean)
-                    .map(record => ({
-                        type: 'app',
-                        id: record.id,
-                        name: record.name,
-                        record,
-                    })));
-                return;
-            }
-
             this.setApps(orderGridItems(sorted, this._gridLayout,
                 this._order === 'custom'));
+            this._syncFolderView();
         }
 
         _normalizeLayout() {
@@ -334,6 +262,7 @@ export const AppGrid = GObject.registerClass(
                 tile.icon.label.visible = show;
                 tile.queue_relayout();
             }
+            this._folderView.setShowLabels(show);
             this._grid.queue_relayout();
             this._scheduleLayout();
         }
@@ -346,6 +275,7 @@ export const AppGrid = GObject.registerClass(
             this._grid.layout_manager.fixed_icon_size = size;
             for (const tile of this._tiles)
                 tile.icon.setIconSize(size);
+            this._folderView.setIconSize(size);
             this._repage();
             this._scheduleLayout();
         }
@@ -381,7 +311,6 @@ export const AppGrid = GObject.registerClass(
                 return;
             }
 
-            this._adaptGrid();
             this._reloadItems();
             this._dirty = false;
             this._syncTiles(onDone);
@@ -412,115 +341,107 @@ export const AppGrid = GObject.registerClass(
             }
             this._tiles[this._selected]?.setForcedHighlight(false);
             this._endDrag();
-
-            if (this._folderId) {
-                this._folderId = null;
-                this._dirty = true;
-                this.cancelRename();
-                this._syncFolderHeader();
-            }
+            this._folderView.close(true);
         }
 
         get renaming() {
-            return this._renaming;
+            return this._folderView.renaming;
+        }
+
+        get folderOpen() {
+            return this._folderView.isOpen;
         }
 
         openFolder(record) {
             if (record.type !== 'folder')
                 return;
 
-            this._folderId = record.folder.id;
-            this._selected = 0;
-            this.cancelRename();
-            this._syncFolderHeader();
-            this._reloadItems();
-            this._layout();
-            this._applySelection();
-        }
-
-        closeFolder() {
-            if (!this._folderId)
-                return false;
-
-            this._folderId = null;
-            this._selected = 0;
-            this.cancelRename();
-            this._syncFolderHeader();
-            this._reloadItems();
-            this._layout();
-            this._applySelection();
-            return true;
-        }
-
-        _syncFolderHeader() {
-            const folder = this._folderId
-                ? this._gridLayout.folders.find(item => item.id === this._folderId)
-                : null;
-            if (this._folderId && !folder)
-                this._folderId = null;
-
-            this._header.visible = folder !== null;
-            if (folder) {
-                this._title.text = folder.name;
-                this._title.show();
-                this._renameButton.show();
-            }
-            this.syncSize();
-        }
-
-        _beginRename() {
-            const folder = this._lookupFolder();
-            if (!folder || this._renaming)
-                return;
-
-            this._renaming = true;
-            this._title.hide();
-            this._renameButton.hide();
-            this._renameEntry.text = folder.name;
-            this._renameEntry.show();
-            this._renameEntry.clutter_text.grab_key_focus();
-            this._renameEntry.clutter_text.set_selection(0, -1);
-        }
-
-        _commitRename() {
-            if (!this._renaming)
-                return;
-
-            this._renaming = false;
-            this._renameEntry.hide();
-            this._title.show();
-            this._renameButton.show();
-
-            const folder = this._lookupFolder();
+            const folder = this._gridLayout.folders.find(item =>
+                item.id === record.folder.id);
             if (!folder)
                 return;
 
-            const layout = renameFolder(this._gridLayout, folder.id,
-                this._renameEntry.text);
+            this._folderView.open(folder, this._folderRecords(folder));
+        }
+
+        closeFolder() {
+            return this._folderView.close();
+        }
+
+        _folderRecords(folder) {
+            const byId = new Map((this._apps?.gridApps('az') ?? [])
+                .map(record => [record.id, record]));
+            return folder.apps
+                .map(id => byId.get(id))
+                .filter(Boolean)
+                .map(record => ({
+                    type: 'app',
+                    id: record.id,
+                    name: record.name,
+                    record,
+                }));
+        }
+
+        // The open panel is rebuilt from the saved layout after every folder
+        // edit, and closes itself when the folder is gone.
+        _syncFolderView() {
+            if (!this._folderView.isOpen)
+                return;
+
+            const folder = this._gridLayout.folders.find(item =>
+                item.id === this._folderView.folderId);
+            if (!folder) {
+                this._folderView.close(true);
+                return;
+            }
+
+            this._folderView.setFolder(folder, this._folderRecords(folder));
+        }
+
+        _renameFolder(name) {
+            const folder = this._gridLayout.folders.find(item =>
+                item.id === this._folderView.folderId);
+            if (!folder)
+                return;
+
+            const layout = renameFolder(this._gridLayout, folder.id, name);
             if (layout === this._gridLayout)
                 return;
 
             this._gridLayout = layout;
             this._saveLayout();
-            this._syncFolderHeader();
+            this.refresh();
+        }
+
+        _reorderFolderApp(appId, targetId) {
+            const folderId = this._folderView.folderId;
+            if (!folderId)
+                return;
+
+            const layout = reorderFolderApp(this._gridLayout, folderId,
+                appId, targetId);
+            if (layout === this._gridLayout)
+                return;
+
+            this._setLayout(layout);
+            this.refresh();
+            const index = this._folderView.records
+                .findIndex(record => record.id === appId);
+            this._folderView.select(index);
+        }
+
+        _removeFolderApp(appId) {
+            const folderId = this._folderView.folderId;
+            if (!folderId)
+                return;
+
+            this._setLayout(removeFromFolder(this._gridLayout, folderId,
+                appId));
             this.refresh();
         }
 
         cancelRename() {
-            if (!this._renaming)
-                return;
-
-            this._renaming = false;
-            this._renameEntry.hide();
-            this._title.show();
-            this._renameButton.show();
-            this._renameEntry.text = '';
-        }
-
-        _lookupFolder() {
-            return this._folderId
-                ? this._gridLayout.folders.find(item => item.id === this._folderId)
-                : null;
+            this._folderView.cancelRename();
         }
 
         _itemKey(record) {
@@ -600,17 +521,6 @@ export const AppGrid = GObject.registerClass(
                 return DND.DragMotionResult.CONTINUE;
 
             const {location, index} = target;
-            if (this._folderId) {
-                if (location === IconGrid.DragLocation.INVALID)
-                    return DND.DragMotionResult.MOVE_DROP;
-                if (location !== IconGrid.DragLocation.ON_ICON)
-                    return DND.DragMotionResult.CONTINUE;
-                const item = this._records[index];
-                return item && item.id !== this._dragItem.id
-                    ? DND.DragMotionResult.MOVE_DROP
-                    : DND.DragMotionResult.CONTINUE;
-            }
-
             if (location === IconGrid.DragLocation.ON_ICON) {
                 const item = this._records[index];
                 if (!item || item.id === this._dragItem.id ||
@@ -642,27 +552,6 @@ export const AppGrid = GObject.registerClass(
             // Returning CONTINUE is required: DND only restores the drag
             // actor and releases its grab on the normal cancel/accept path.
             const {location, index} = target;
-            if (this._folderId) {
-                const folderId = this._folderId;
-                if (location === IconGrid.DragLocation.ON_ICON) {
-                    const other = this._records[index];
-                    if (other && other.id !== item.id) {
-                        this._defer(() => {
-                            this._setLayout(reorderFolderApp(this._gridLayout,
-                                folderId, item.id, other.id));
-                            this.refresh();
-                        });
-                    }
-                } else if (location === IconGrid.DragLocation.INVALID) {
-                    this._defer(() => {
-                        this._setLayout(removeFromFolder(this._gridLayout,
-                            folderId, item.id));
-                        this.refresh();
-                    });
-                }
-                return DND.DragDropResult.CONTINUE;
-            }
-
             if (location === IconGrid.DragLocation.ON_ICON) {
                 const other = this._records[index];
                 if (!other || other.id === item.id)
@@ -755,6 +644,11 @@ export const AppGrid = GObject.registerClass(
         }
 
         select(index) {
+            if (this._folderView.isOpen) {
+                this._folderView.select(index);
+                return;
+            }
+
             if (this.itemCount === 0)
                 return;
 
@@ -763,11 +657,21 @@ export const AppGrid = GObject.registerClass(
         }
 
         moveSelection(dx, dy) {
+            if (this._folderView.isOpen) {
+                this._folderView.moveSelection(dx, dy);
+                return;
+            }
+
             this.select(moveSelection(this._selected, dx, dy,
                 this.itemCount, this._columns, this._rows));
         }
 
         page(direction) {
+            if (this._folderView.isOpen) {
+                this._folderView.page(direction);
+                return;
+            }
+
             this.select(pageSelection(this._selected, direction, this.itemCount,
                 this._columns, this._rows));
         }
@@ -785,6 +689,11 @@ export const AppGrid = GObject.registerClass(
         }
 
         activateSelected({newWindow = false} = {}) {
+            if (this._folderView.isOpen) {
+                this._folderView.activateSelected({newWindow});
+                return;
+            }
+
             const record = this._records[this._selected];
             if (!record)
                 return;

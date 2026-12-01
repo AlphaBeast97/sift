@@ -853,7 +853,8 @@ export async function run() {
     assert(sample.running === running, 'running state updates in place');
     assert(!api.appGrid._dirty, 'an app state change leaves the grid alone');
 
-    // Folders: drop an app onto another, open, rename, and drag one out.
+    // Folders: drop an app onto another, open the floating panel, rename,
+    // and drag one member out.
     const layoutBefore = api.settings.get_string('app-grid-layout');
     const orderBefore = api.settings.get_string('app-order');
     const hintBefore = api.settings.get_boolean('app-grid-hint-seen');
@@ -877,30 +878,40 @@ export async function run() {
     api.appGrid.select(api.appGrid._records.indexOf(folderItem));
     api.overlay.handleKey('Return', 0);
     await Scripting.waitLeisure();
-    assert(api.appGrid._header.visible, 'Enter opens the folder');
-    assert(api.appGrid._records.length === 2,
+    const folderView = api.appGrid._folderView;
+    assert(api.appGrid.folderOpen, 'Enter opens the folder');
+    assert(folderView.itemCount === 2,
         'the folder shows only its apps');
+    assert(api.appGrid._records.some(record => record.type === 'folder'),
+        'the main grid keeps the folder tile behind the panel');
+    assert(folderView._panel.width < api.appGrid.width &&
+        folderView._panel.height < api.appGrid.height,
+    'the folder floats over the grid');
+    assert(folderView._panel.opacity === 255,
+        'the folder panel finishes opening');
 
-    api.appGrid._beginRename();
-    api.appGrid._renameEntry.text = 'Test Folder';
-    api.appGrid._commitRename();
-    assert(api.appGrid._title.text === 'Test Folder',
+    folderView._titleButton.emit('clicked', 1);
+    assert(folderView.renaming, 'clicking the title starts renaming');
+    folderView._renameEntry.text = 'Test Folder';
+    folderView._commitRename();
+    await Scripting.waitLeisure();
+    assert(folderView._titleLabel.text === 'Test Folder',
         'the folder can be renamed');
 
     assert(api.overlay.handleKey('Escape', 0) === Clutter.EVENT_STOP,
         'Escape leaves the folder before closing');
     await Scripting.waitLeisure();
-    assert(api.overlay.visible && !api.appGrid._header.visible,
+    assert(api.overlay.visible && !api.appGrid.folderOpen,
         'the grid stays open after leaving a folder');
 
     api.appGrid.openFolder(folderItem);
     await Scripting.waitLeisure();
-    api.appGrid._dragItem = api.appGrid._records[0];
-    api.appGrid._onDragDrop(centerOf(api.appGrid._header));
+    folderView._dragItem = folderView.records[0];
+    folderView._onDragDrop({x: 0, y: 0});
     await Scripting.waitLeisure();
-    assert(api.appGrid._records.every(record => record.type !== 'folder'),
+    assert(api.appGrid._gridLayout.folders.length === 0,
         'dragging the last member out dissolves the folder');
-    assert(!api.appGrid._header.visible,
+    assert(!api.appGrid.folderOpen,
         'the grid returns after the folder dissolves');
 
     // A first reorder switches to a saved Custom order.
@@ -1041,8 +1052,11 @@ export async function run() {
     const filter = (testTitle || testApp?.get_name() || '')
         .trim().split(/\s+/)[0];
     assert(filter !== '', 'the test window has a searchable title or app');
+    const footerY = api.overlay._footer.get_transformed_position()[1];
     api.overlay.entry.text = filter;
     await Scripting.waitLeisure();
+    assert(Math.abs(api.overlay._footer.get_transformed_position()[1] -
+        footerY) < 1, 'the footer stays put while filtering');
     // Window signals can rebuild the cards while the filter settles; compare
     // the current tiles so the check is about geometry, not object identity.
     const filteredTiles = api.workspaceView.cardRecords
