@@ -14,6 +14,7 @@ import {run as stats} from './stats.test.js';
 import {run as usage} from './usage.test.js';
 import {run as update} from './update.test.js';
 import {run as webSearch} from './webSearch.test.js';
+import {run as windowFilter} from './windowFilter.test.js';
 import {run as windowStack} from './windowStack.test.js';
 
 const tests = [
@@ -33,6 +34,7 @@ const tests = [
     ['usage', usage],
     ['update', update],
     ['webSearch', webSearch],
+    ['windowFilter', windowFilter],
     ['windowStack', windowStack],
 ];
 

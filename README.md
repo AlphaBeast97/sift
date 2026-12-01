@@ -190,8 +190,11 @@ there is more.
 - Each window and workspace card has a close button. Empty workspaces left
   behind when their last window closes disappear immediately, and at most one
   empty workspace is kept.
-- **Left/Right** move between workspaces, typing switches back to search, and
-  pressing the workspace shortcut again returns to search.
+- **Left/Right** move between workspaces, and pressing the workspace shortcut
+  again returns to search.
+- Type to filter windows by title or app name. Non-matching windows hide, the
+  first match is selected, and **Enter** focuses it. **Esc** clears the filter
+  first, then closes the view.
 - When the strip does not fit, **Shift+wheel** or a horizontal wheel pans it, a
   plain vertical wheel pans it when the pointer is not over a scrolling card,
   and dragging near either edge scrolls automatically.

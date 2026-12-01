@@ -36,7 +36,7 @@ export function run() {
         'workspace-window-right');
     equal(resolveKey('Home', {view: 'workspace'}), 'workspace-first');
     equal(resolveKey('End', {view: 'workspace'}), 'workspace-last');
-    equal(resolveKey('a', {view: 'workspace'}), 'search-type');
+    equal(resolveKey('a', {view: 'workspace'}), null);
     equal(resolveKey('a', {view: 'workspace', ctrl: true}), null);
     equal(resolveKey('Home', {view: 'grid'}), 'grid-first');
     equal(resolveKey('End', {view: 'grid'}), 'grid-last');

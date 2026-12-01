@@ -65,8 +65,6 @@ export function resolveKey(symbol, {ctrl = false, shift = false, preedit = false
             return 'workspace-first';
         if (symbol === 'End')
             return 'workspace-last';
-        if (!ctrl && isPrintable(symbol))
-            return 'search-type';
         return null;
     }
 

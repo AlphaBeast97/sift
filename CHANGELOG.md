@@ -7,6 +7,14 @@ All notable changes to Sift are recorded here. The format follows
 Query timings are the median of 100 runs over a synthetic 250,000-entry index,
 measured with `make perf` on GNOME Shell 51. Lower is better.
 
+## [Unreleased]
+
+### Added
+
+- Type in the workspace view to filter windows by title or app name. Matching
+  windows are highlighted and Enter focuses the first match; Esc clears the
+  filter before closing the view.
+
 ## [1.1.0] - 2026-11-30
 
 ### Added

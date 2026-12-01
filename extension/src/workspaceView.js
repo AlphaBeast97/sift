@@ -10,6 +10,7 @@ import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 
 import {WORKSPACE_GAP, WORKSPACE_PADDING, workspaceCardWidth}
     from './lib/geometry.js';
+import {windowMatches} from './lib/windowFilter.js';
 
 const HEADER_HEIGHT = 32;
 const CARD_PADDING = 8;
@@ -50,6 +51,7 @@ export const WorkspaceView = GObject.registerClass(
             this._cards = [];
             this._selected = 0;
             this._selectedWindow = -1;
+            this._filter = '';
             this._open = false;
             this._prewarmed = false;
             this._dirty = false;
@@ -151,6 +153,7 @@ export const WorkspaceView = GObject.registerClass(
         close() {
             this._open = false;
             this._endDragScroll();
+            this.setFilter('');
             if (this._reloadId) {
                 GLib.source_remove(this._reloadId);
                 this._reloadId = 0;
@@ -191,14 +194,23 @@ export const WorkspaceView = GObject.registerClass(
 
         selectWindow(delta) {
             const card = this._cards[this._selected];
-            if (!card || card.windows.length === 0)
+            if (!card)
                 return;
 
-            if (this._selectedWindow < 0)
-                this._selectedWindow = delta > 0 ? 0 : card.windows.length - 1;
-            else
-                this._selectedWindow = clamp(this._selectedWindow + delta,
-                    0, card.windows.length - 1);
+            const windows = this._visibleWindows(card);
+            if (windows.length === 0)
+                return;
+
+            if (this._selectedWindow < 0) {
+                this._selectedWindow = delta > 0
+                    ? windows[0] : windows[windows.length - 1];
+            } else {
+                const current = windows.indexOf(this._selectedWindow);
+                const next = current < 0
+                    ? (delta > 0 ? 0 : windows.length - 1)
+                    : clamp(current + delta, 0, windows.length - 1);
+                this._selectedWindow = windows[next];
+            }
             this._syncSelection();
         }
 
@@ -244,8 +256,70 @@ export const WorkspaceView = GObject.registerClass(
                 ? card.windows[this._selectedWindow] : null;
             if (tile)
                 this._onActivateWindow?.(tile.window);
-            else
+            else if (this._filter === '')
                 this._onActivateWorkspace?.(card.workspace);
+        }
+
+        setFilter(text) {
+            const filter = text.trim().toLocaleLowerCase();
+            if (filter === this._filter)
+                return;
+
+            this._filter = filter;
+            this._applyFilter();
+            this._layout();
+        }
+
+        _visibleWindows(card) {
+            if (this._filter === '')
+                return card.windows.map((_tile, index) => index);
+            return card.windows
+                .map((tile, index) => tile.match ? index : -1)
+                .filter(index => index >= 0);
+        }
+
+        _applyFilter() {
+            const filtering = this._filter !== '';
+            let first = null;
+
+            for (let i = 0; i < this._cards.length; i++) {
+                const card = this._cards[i];
+                let matches = 0;
+                for (let j = 0; j < card.windows.length; j++) {
+                    const tile = card.windows[j];
+                    tile.match = !filtering || windowMatches(this._filter,
+                        tile.title, tile.appName);
+                    tile.tile.visible = tile.match;
+                    if (filtering && tile.match)
+                        tile.tile.add_style_class_name('sift-window-match');
+                    else
+                        tile.tile.remove_style_class_name('sift-window-match');
+                    if (tile.match) {
+                        matches++;
+                        first ??= {card: i, window: j};
+                    }
+                }
+
+                if (filtering && matches === 0)
+                    card.card.add_style_class_name('sift-workspace-unmatched');
+                else
+                    card.card.remove_style_class_name('sift-workspace-unmatched');
+                card.count.text = filtering
+                    ? `${matches} of ${card.windows.length}`
+                    : card.windows.length === 1
+                        ? '1 window' : `${card.windows.length} windows`;
+            }
+
+            if (!filtering) {
+                this._selectedWindow = -1;
+                return;
+            }
+            if (first) {
+                this._selected = first.card;
+                this._selectedWindow = first.window;
+            } else {
+                this._selectedWindow = -1;
+            }
         }
 
         _watchWindow(window) {
@@ -383,6 +457,7 @@ export const WorkspaceView = GObject.registerClass(
                 ? manager.get_active_workspace_index()
                 : clamp(selectedIndex, 0, this._cards.length - 1);
             this._selectedWindow = -1;
+            this._applyFilter();
             this._layout();
         }
 
@@ -618,6 +693,9 @@ export const WorkspaceView = GObject.registerClass(
         _createWindowTile(window) {
             const actor = window.get_compositor_private();
             const rect = window.get_frame_rect();
+            const title = window.get_title() ?? 'Window';
+            const app = Shell.WindowTracker.get_default()
+                .get_window_app(window);
             const hasPreview = !window.minimized && actor !== null &&
                 actor.width > 0 && actor.height > 0;
             const sourceWidth = hasPreview ? actor.width : rect.width;
@@ -635,8 +713,6 @@ export const WorkspaceView = GObject.registerClass(
                 clone = new Clutter.Clone({source: actor});
                 preview.add_child(clone);
             } else {
-                const app = Shell.WindowTracker.get_default()
-                    .get_window_app(window);
                 const gicon = app?.get_icon() ?? null;
                 icon = new St.Icon(gicon
                     ? {
@@ -657,7 +733,7 @@ export const WorkspaceView = GObject.registerClass(
                 x_expand: true,
                 x_align: Clutter.ActorAlign.START,
                 reactive: true,
-                text: window.get_title() ?? 'Window',
+                text: title,
             });
             label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
 
@@ -670,7 +746,7 @@ export const WorkspaceView = GObject.registerClass(
                 can_focus: false,
                 reactive: true,
                 y_align: Clutter.ActorAlign.CENTER,
-                accessible_name: `Close ${label.text}`,
+                accessible_name: `Close ${title}`,
             });
             closeButton.connect('clicked', () => this._closeWindow(window));
 
@@ -688,7 +764,7 @@ export const WorkspaceView = GObject.registerClass(
                 x_expand: true,
                 can_focus: false,
                 reactive: true,
-                accessible_name: `Focus ${label.text}`,
+                accessible_name: `Focus ${title}`,
             });
             tile.add_child(preview);
             tile.add_child(titleRow);
@@ -732,6 +808,8 @@ export const WorkspaceView = GObject.registerClass(
 
             return {
                 window,
+                title,
+                appName: app?.get_name() ?? '',
                 actorWidth: sourceWidth,
                 actorHeight: sourceHeight,
                 clone,

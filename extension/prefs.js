@@ -1087,7 +1087,7 @@ export default class SiftPreferences extends ExtensionPreferences {
         gridGroup.add(valueRow('Navigate apps',
             'Arrow keys move between apps, Page Up/Page Down change pages, and Home/End jump to the first or last app.'));
         gridGroup.add(valueRow('Type to search',
-            'Start typing in the grid or workspace view to return to search with that text.'));
+            'Start typing in the grid to return to search with that text.'));
         gridGroup.add(valueRow('Open or manage an app',
             'Enter opens the app. Ctrl+Enter or middle-click opens a new window when supported. Right-click for app actions.'));
         gridGroup.add(valueRow('Order apps',
@@ -1096,7 +1096,7 @@ export default class SiftPreferences extends ExtensionPreferences {
 
         const workspaceGroup = new Adw.PreferencesGroup({title: 'Windows and workspaces'});
         workspaceGroup.add(valueRow('Workspace view',
-            'Click the window button in the search bar or use the workspace shortcut to see every workspace as a fixed-width card with large live thumbnails. About two and a half cards fit across, and each card shows a row and a half at a time; a partly visible card or row means there is more. Left/Right move between workspaces, Up/Down select a window, and Enter opens the selected window or workspace. Press the workspace shortcut again to return to search.'));
+            'Click the window button in the search bar or use the workspace shortcut to see every workspace as a fixed-width card with large live thumbnails. About two and a half cards fit across, and each card shows a row and a half at a time; a partly visible card or row means there is more. Left/Right move between workspaces, Up/Down select a window, and Enter opens the selected window or workspace. Type to filter windows by title or app name; the first match is selected and Enter focuses it, Esc clears the filter before closing. Press the workspace shortcut again to return to search.'));
         workspaceGroup.add(valueRow('Move, create and close',
             'Drag a window onto the middle of another card to move it there. Drop it on a card edge, in a gap, or past the last card to create a workspace at that spot. Drag a workspace header to reorder it with its apps. Ctrl+Left/Right reorders the selected workspace and Shift+Left/Right moves the selected window. Click a close button to close a window or every window on a workspace; workspaces left empty disappear, and at most one empty workspace stays. Shift+wheel or a horizontal wheel pans the strip, a plain wheel pans it when not over a scrolling card, and dragging near an edge scrolls automatically.'));
         page.add(workspaceGroup);

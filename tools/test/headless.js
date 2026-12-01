@@ -935,6 +935,34 @@ export async function run() {
         preview.height >= 150),
     'window thumbnails fill the larger cards');
 
+    // Typing filters the cards; Esc clears before closing.
+    const tiles = api.workspaceView.cardRecords
+        .flatMap(record => record.windows);
+    const testApp = Shell.WindowTracker.get_default()
+        .get_window_app(testWindow);
+    const testTitle = testWindow.get_title() ?? '';
+    const filter = (testTitle || testApp?.get_name() || '')
+        .trim().split(/\s+/)[0];
+    assert(filter !== '', 'the test window has a searchable title or app');
+    api.overlay.entry.text = filter;
+    await Scripting.waitLeisure();
+    assert(api.workspaceView._filter !== '',
+        'typing filters the window cards');
+    assert(tiles.some(tile => tile.match), 'the filter finds a window');
+    assert(tiles.every(tile => tile.tile.visible === tile.match),
+        'non-matching windows are hidden');
+    const selectedTile = api.workspaceView.cardRecords[
+        api.workspaceView.selectedIndex]?.windows[
+        api.workspaceView.selectedWindowIndex];
+    assert(selectedTile?.match, 'the first match is selected');
+    assert(api.overlay.handleKey('Escape', 0) === Clutter.EVENT_STOP,
+        'Escape is consumed while a filter is active');
+    await Scripting.waitLeisure();
+    assert(api.overlay.visible && api.overlay.view === 'workspace',
+        'clearing the filter keeps the workspace view open');
+    assert(api.overlay.entry.text === '', 'Escape clears the filter');
+    assert(tiles.every(tile => tile.tile.visible), 'all windows return');
+
     // Moving a window updates the card it belongs to, and minimizing keeps
     // it there with an icon fallback like the dock.
     const otherWorkspace = wsManager.get_workspace_by_index(

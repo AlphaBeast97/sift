@@ -544,6 +544,11 @@ export const SiftOverlay = GObject.registerClass({
         if (this._state === 'closing' || this._state === 'closed')
             return;
 
+        if (this._view === 'workspace') {
+            this._workspaceView?.setFilter(this._entry.text);
+            return;
+        }
+
         this._queryGeneration++;
         this._cancelQueryTimer();
         this._daemonCalc = null;
@@ -1076,6 +1081,13 @@ export const SiftOverlay = GObject.registerClass({
         if (!action)
             return Clutter.EVENT_PROPAGATE;
 
+        // In the workspace view, Escape clears the window filter first.
+        if (action === 'close' && this._view === 'workspace' &&
+            this._entry.text !== '') {
+            this._entry.text = '';
+            return Clutter.EVENT_STOP;
+        }
+
         if (action === 'search-type') {
             this._setView('search');
             return Clutter.EVENT_PROPAGATE;
@@ -1423,9 +1435,8 @@ export const SiftOverlay = GObject.registerClass({
             this._content.remove_all_transitions();
             this._content.opacity = 255;
             this._revealPending = false;
+            this._entry.text = '';
             this._view = next;
-            if (next !== 'search')
-                this._entry.text = '';
             const target = this._targetRect(next);
             if (target) {
                 this._rect = target;
@@ -1456,6 +1467,7 @@ export const SiftOverlay = GObject.registerClass({
         // Leaving the grid: install the search view now so results are visible
         // while the panel springs, instead of after a content fade.
         if (next === 'search') {
+            this._entry.text = '';
             this._view = next;
             this._rect = target;
             this._revealPending = false;
@@ -1515,6 +1527,8 @@ export const SiftOverlay = GObject.registerClass({
             ? 'edit-find-symbolic' : 'focus-windows-symbolic';
         this._workspacesButton.accessible_name = workspace
             ? 'Show search' : 'Show workspaces';
+        this._entry.hint_text = workspace ? 'Filter windows' : 'Sift Search';
+        this._entry.accessible_name = workspace ? 'Filter windows' : 'Search';
 
         if (grid) {
             this._entry.text = '';
@@ -1536,7 +1550,7 @@ export const SiftOverlay = GObject.registerClass({
         this._footerLabel.text = grid
             ? '←→↑↓ Navigate · Enter Open · Esc Close'
             : workspace
-                ? '←→ Workspaces · ↑↓ Windows · Enter Open · Ctrl/Shift+←→ Move · Drag · Esc Close'
+                ? 'Type to filter · ←→ Workspaces · ↑↓ Windows · Enter Open · Esc Close'
                 : '↑↓ Navigate · Enter Open · Esc Close';
         this._syncEmptyState();
         this._syncFooter();
