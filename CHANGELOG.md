@@ -7,7 +7,7 @@ All notable changes to Sift are recorded here. The format follows
 Query timings are the median of 100 runs over a synthetic 250,000-entry index,
 measured with `make perf` on GNOME Shell 51. Lower is better.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-03
 
 ### Added
 
@@ -30,8 +30,9 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 - Folder panels shrink to their contents, always show their apps, and close
   when clicking anywhere outside the panel.
-- The workspace strip keeps its 8px inset, so a partly visible card reads as
-  a pan hint instead of overflowing the panel edge.
+- The workspace strip keeps its 8px inset and shares the fixed grid viewport,
+  so a partly visible card reads as a pan hint and cards cannot push the footer
+  out of the panel.
 
 ## [1.1.0] - 2026-11-30
 
