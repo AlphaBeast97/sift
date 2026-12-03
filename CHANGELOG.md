@@ -14,6 +14,11 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 - Emoji search: type `:` followed by a shortcode such as `:fire` or `:heart`,
   then press Enter or Ctrl+C to copy the emoji.
 
+### Changed
+
+- Enter on a calculation or emoji now copies it and pastes it into the focused
+  window. Ctrl+C still copies without pasting.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added

@@ -28,6 +28,7 @@ import {webRow} from './lib/webSearch.js';
 import {AppGrid} from './appGrid.js';
 import {loadFileIcon, openFile, revealFile} from './files.js';
 import {EaseDriver, SpringDriver} from './motion.js';
+import {PasteKeyboard} from './paste.js';
 import {ResultsView} from './results.js';
 import {WorkspaceView} from './workspaceView.js';
 
@@ -105,6 +106,12 @@ export const SiftOverlay = GObject.registerClass({
         this._browserName = this._resolveBrowser()?.get_name() ?? '';
         this._settingsSearch = new SettingsSearch();
         this._settingsRows = [];
+        try {
+            this._paste = new PasteKeyboard();
+        } catch (error) {
+            console.warn(`Sift: cannot paste into the focused window: ${error.message}`);
+            this._paste = null;
+        }
         this._serviceUnavailable = false;
         this._queryTimer = 0;
         this._queryGeneration = 0;
@@ -1172,6 +1179,8 @@ export const SiftOverlay = GObject.registerClass({
         this._destroyed = true;
         this._state = 'closed';
         this._afterClose = null;
+        this._paste?.destroy();
+        this._paste = null;
         this._motion?.destroy();
         this._ease?.destroy();
         this._ease = null;
@@ -1480,6 +1489,7 @@ export const SiftOverlay = GObject.registerClass({
             } else if (row.kind === 'calc' || row.kind === 'emoji') {
                 St.Clipboard.get_default().set_text(
                     St.ClipboardType.CLIPBOARD, String(row.result));
+                this._paste?.paste();
             } else if (row.kind === 'web') {
                 try {
                     const browser = this._resolveBrowser();

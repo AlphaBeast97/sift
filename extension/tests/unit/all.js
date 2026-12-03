@@ -7,6 +7,7 @@ import {run as gridMath} from './gridMath.test.js';
 import {run as gridModel} from './gridModel.test.js';
 import {run as keys} from './keys.test.js';
 import {run as merge} from './merge.test.js';
+import {run as pasteKeys} from './pasteKeys.test.js';
 import {run as releaseNotes} from './releaseNotes.test.js';
 import {run as settingsSearch} from './settingsSearch.test.js';
 import {run as shortcuts} from './shortcuts.test.js';
@@ -27,6 +28,7 @@ const tests = [
     ['fullscreen', fullscreen],
     ['glassParams', glassParams],
     ['merge', merge],
+    ['pasteKeys', pasteKeys],
     ['releaseNotes', releaseNotes],
     ['settingsSearch', settingsSearch],
     ['shortcuts', shortcuts],

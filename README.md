@@ -17,10 +17,11 @@
 
 Sift replaces the GNOME overview with a fast, local-first launcher. Press
 **Super**, type, and open an app, file, folder, settings panel, or web result,
-or copy a calculation or emoji. **Super+A** opens an app grid and **Super+Tab**
-opens a workspace switcher with live window thumbnails. The interface and
-liquid glass run in GJS; file indexing, fuzzy matching, calculations, and emoji
-lookup run in a small Rust daemon (`siftd`) so the shell stays responsive.
+or copy and paste a calculation or emoji. **Super+A** opens an app grid and
+**Super+Tab** opens a workspace switcher with live window thumbnails. The
+interface and liquid glass run in GJS; file indexing, fuzzy matching,
+calculations, and emoji lookup run in a small Rust daemon (`siftd`) so the shell
+stays responsive.
 
 Sift never phones home. File search reads names only, app usage stays on your
 machine, and web search is off until you turn it on.
@@ -132,7 +133,7 @@ the overview disabled, the default shortcuts are:
 | Open the app grid | **Super+A** |
 | Open the workspace switcher | **Super+Tab** |
 | Move the selection | **Up/Down**, **Tab**, **Page Up/Page Down**, **Home/End** |
-| Open the selected item | **Enter** |
+| Open the selected item, or copy and paste a calculation or emoji | **Enter** |
 | Open a new app window, or reveal a file | **Ctrl+Enter** |
 | Preview the selected file | **Ctrl+Space** |
 | Copy the selected calculation or emoji | **Ctrl+C** |
@@ -151,11 +152,12 @@ apps** under Search → Fullscreen to allow shortcuts there.
 - Type to search applications. Two or more characters also search file and
   folder names and evaluate arithmetic and unit expressions. Type `:` followed
   by an emoji shortcode, such as `:fire` or `:heart`, to search emoji.
-- **Enter** opens an app or file; on a calculation or emoji it copies the result
-  and closes. **Ctrl+Enter** opens a new app window or reveals a file in the
-  file manager. **Ctrl+C** copies the selected calculation or emoji.
-  **Ctrl+Space** previews the selected file with GNOME Sushi when it is
-  installed.
+- **Enter** opens an app or file; on a calculation or emoji it copies the result,
+  closes, and pastes it into the focused window when there is one. Terminals get
+  the paste shortcut they expect. **Ctrl+Enter** opens a new app window or
+  reveals a file in the file manager. **Ctrl+C** copies the selected calculation
+  or emoji without pasting. **Ctrl+Space** previews the selected file with GNOME
+  Sushi when it is installed.
 - Web results are off by default. Turn on **Search the web** under Search → Web,
   then type an address such as `example.com`, or a phrase to get a last
   **Search the web** row. Sift never contacts the network by itself.

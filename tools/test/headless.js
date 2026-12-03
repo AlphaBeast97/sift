@@ -639,6 +639,7 @@ export async function run() {
     await closeOverlay(api);
 
     await openOverlay(api, 'search');
+    assert(api.overlay._paste !== null, 'the paste keyboard is created');
     api.overlay._activateRow({kind: 'calc', result: '2'});
     assert(api.overlay.closing, 'activation starts the close fade');
     await waitFor(() => !api.overlay.visible,
@@ -650,6 +651,8 @@ export async function run() {
         });
     await waitFor(() => copied !== null, 'the clipboard is read', 2000);
     assert(copied === '2', 'Enter copies the calculation');
+    await Scripting.sleep(200);
+    assert(api.overlay._paste._timeout === 0, 'the paste timer runs');
     assert(api.glass.cloneCount === 0,
         'activation removes the copies when the fade ends');
 
