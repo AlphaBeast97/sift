@@ -99,6 +99,7 @@ export const SiftOverlay = GObject.registerClass({
         this._content = null;
         this._suspendGeometry = false;
         this._daemonCalc = null;
+        this._daemonEmoji = [];
         this._daemonFiles = [];
         this._home = GLib.get_home_dir();
         this._browserName = this._resolveBrowser()?.get_name() ?? '';
@@ -496,6 +497,7 @@ export const SiftOverlay = GObject.registerClass({
         const learned = splitLearned(fileRows,
             this._apps?.learned(this._entry.text) ?? null, LEARNED_THRESHOLD);
         const rows = mergeRows({
+            emoji: this._daemonEmoji,
             calc: this._daemonCalc,
             promoted: learned.promoted,
             apps: [...promoted, ...records.map(appRow)],
@@ -596,6 +598,7 @@ export const SiftOverlay = GObject.registerClass({
         this._queryGeneration++;
         this._cancelQueryTimer();
         this._daemonCalc = null;
+        this._daemonEmoji = [];
         this._daemonFiles = [];
         this._settingsRows = [];
         this.refreshApps();
@@ -652,6 +655,7 @@ export const SiftOverlay = GObject.registerClass({
                     return;
                 this._serviceUnavailable = false;
                 this._daemonCalc = result.calc;
+                this._daemonEmoji = result.emoji;
                 this._daemonFiles = result.files;
                 this.refreshApps();
                 this._syncFooter();
@@ -661,6 +665,7 @@ export const SiftOverlay = GObject.registerClass({
                     return;
                 this._serviceUnavailable = true;
                 this._daemonCalc = null;
+                this._daemonEmoji = [];
                 this._daemonFiles = [];
                 this.refreshApps();
                 this._syncFooter();
@@ -965,6 +970,7 @@ export const SiftOverlay = GObject.registerClass({
         this._cancelQueryTimer();
         this._latestQuery = null;
         this._daemonCalc = null;
+        this._daemonEmoji = [];
         this._daemonFiles = [];
 
         if (immediate || !this._animationsEnabled()) {
@@ -1471,7 +1477,7 @@ export const SiftOverlay = GObject.registerClass({
                     revealFile(row.path);
                 else
                     openFile(row.path);
-            } else if (row.kind === 'calc') {
+            } else if (row.kind === 'calc' || row.kind === 'emoji') {
                 St.Clipboard.get_default().set_text(
                     St.ClipboardType.CLIPBOARD, String(row.result));
             } else if (row.kind === 'web') {

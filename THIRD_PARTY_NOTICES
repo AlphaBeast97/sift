@@ -19,6 +19,12 @@ fend-core
   Source: https://github.com/printfn/fend
   Used by siftd for arithmetic and unit-expression evaluation.
 
+emojis
+  License: MIT OR Apache-2.0 AND Unicode-3.0
+  Source: https://github.com/rossmacarthur/emojis
+  Used by siftd for GitHub emoji shortcode and CLDR name lookup. Emoji data is
+  © Unicode, Inc. and distributed under the Unicode License v3.
+
 Other Rust dependencies
 -----------------------
 

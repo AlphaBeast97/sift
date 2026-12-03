@@ -117,6 +117,7 @@ export class Daemon {
                 return {
                     files: Array.isArray(json.files) ? json.files : [],
                     calc: json.calc ?? null,
+                    emoji: Array.isArray(json.emoji) ? json.emoji : [],
                 };
             })
             .catch(error => {

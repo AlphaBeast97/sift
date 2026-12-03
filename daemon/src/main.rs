@@ -10,6 +10,7 @@ mod cache;
 mod calc;
 mod config;
 mod dbus;
+mod emoji;
 mod index;
 mod manager;
 mod query;

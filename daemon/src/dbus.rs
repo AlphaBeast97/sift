@@ -130,6 +130,20 @@ impl SiftService {
             });
         }
 
+        let emoji: Vec<_> = crate::emoji::query(text, 5)
+            .into_iter()
+            .map(|matched| {
+                serde_json::json!({
+                    "shortcode": matched.shortcode,
+                    "emoji": matched.emoji,
+                    "name": matched.name,
+                })
+            })
+            .collect();
+        if !emoji.is_empty() {
+            value["emoji"] = serde_json::Value::Array(emoji);
+        }
+
         Ok(value.to_string())
     }
 
@@ -213,11 +227,21 @@ mod tests {
         assert_eq!(files["files"][0]["name"], "report.pdf");
         assert_eq!(files["files"][0]["kind"], "file");
         assert!(files.get("calc").is_none());
+        assert!(files.get("emoji").is_none());
+
+        let emoji: serde_json::Value =
+            serde_json::from_str(&service.query(":fire".to_owned(), 10).unwrap()).unwrap();
+        assert_eq!(emoji["files"].as_array().unwrap().len(), 0);
+        assert_eq!(emoji["emoji"][0]["shortcode"], "fire");
+        assert_eq!(emoji["emoji"][0]["emoji"], "🔥");
+        assert_eq!(emoji["emoji"][0]["name"], "fire");
+        assert!(emoji.get("calc").is_none());
 
         let calc: serde_json::Value =
             serde_json::from_str(&service.query("= 3*7".to_owned(), 10).unwrap()).unwrap();
         assert_eq!(calc["files"].as_array().unwrap().len(), 0);
         assert_eq!(calc["calc"]["result"], "21");
+        assert!(calc.get("emoji").is_none());
     }
 
     #[test]

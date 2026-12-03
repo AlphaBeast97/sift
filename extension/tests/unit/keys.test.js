@@ -8,6 +8,8 @@ export function run() {
     equal(resolveKey('Return', {view: 'search'}), 'activate');
     equal(resolveKey('Return', {ctrl: true, selectedKind: 'file', view: 'search'}), 'activate-new');
     equal(resolveKey('c', {ctrl: true, selectedKind: 'calc', view: 'search'}), 'copy');
+    equal(resolveKey('c', {ctrl: true, selectedKind: 'emoji', view: 'search'}), 'copy');
+    equal(resolveKey('space', {ctrl: true, selectedKind: 'emoji', view: 'search'}), null);
     equal(resolveKey('c', {ctrl: true, selectedKind: 'app', view: 'search'}), null);
     equal(resolveKey('space', {ctrl: true, selectedKind: 'file', view: 'search'}), 'preview');
     equal(resolveKey('space', {ctrl: true, selectedKind: 'dir', view: 'search'}), null);

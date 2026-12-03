@@ -22,6 +22,21 @@ export function calcRow(calc) {
     };
 }
 
+export function emojiRow(match) {
+    if (!match || typeof match.emoji !== 'string' ||
+        typeof match.shortcode !== 'string' || match.shortcode.length === 0)
+        return null;
+
+    return {
+        kind: 'emoji',
+        key: `emoji:${match.shortcode}`,
+        title: `${match.emoji}  :${match.shortcode}:`,
+        subtitle: typeof match.name === 'string' ? match.name : '',
+        result: match.emoji,
+        icon: 'face-smile-symbolic',
+    };
+}
+
 export function fileRow(file, home) {
     if (!file || typeof file.path !== 'string' || !file.path.startsWith('/'))
         return null;
@@ -41,9 +56,9 @@ export function fileRow(file, home) {
     };
 }
 
-export function mergeRows({calc = null, promoted = [], apps = [], settings = [],
-    files = [], web = null} = {}, maxRows) {
-    const rows = [];
+export function mergeRows({emoji = [], calc = null, promoted = [], apps = [],
+    settings = [], files = [], web = null} = {}, maxRows) {
+    const rows = emoji.map(emojiRow).filter(Boolean);
     if (calc)
         rows.push(calcRow(calc));
     rows.push(...promoted, ...apps, ...settings, ...files);

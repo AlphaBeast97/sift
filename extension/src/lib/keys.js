@@ -77,7 +77,7 @@ export function resolveKey(symbol, {ctrl = false, shift = false, preedit = false
     }
 
     if (symbol === 'c' && ctrl)
-        return selectedKind === 'calc' ? 'copy' : null;
+        return selectedKind === 'calc' || selectedKind === 'emoji' ? 'copy' : null;
 
     if (symbol === 'space' && ctrl)
         return selectedKind === 'file' ? 'preview' : null;

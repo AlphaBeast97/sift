@@ -7,6 +7,13 @@ All notable changes to Sift are recorded here. The format follows
 Query timings are the median of 100 runs over a synthetic 250,000-entry index,
 measured with `make perf` on GNOME Shell 51. Lower is better.
 
+## [Unreleased]
+
+### Added
+
+- Emoji search: type `:` followed by a shortcode such as `:fire` or `:heart`,
+  then press Enter or Ctrl+C to copy the emoji.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added

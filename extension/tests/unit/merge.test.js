@@ -17,6 +17,17 @@ export function run() {
     equal(mergeRows({calc, apps, files}, 2).length, 2);
     equal(mergeRows({}, 6).length, 0);
 
+    const emoji = {shortcode: 'fire', emoji: '🔥', name: 'fire'};
+    const emojiRows = mergeRows({emoji: [emoji], apps, files}, 6);
+    equal(emojiRows.map(r => r.key).join(','),
+        'emoji:fire,app:a.desktop,file:/tmp/a.txt');
+    equal(emojiRows[0].kind, 'emoji');
+    equal(emojiRows[0].title, '🔥  :fire:');
+    equal(emojiRows[0].subtitle, 'fire');
+    equal(emojiRows[0].result, '🔥');
+    equal(mergeRows({emoji: [emoji]}, 1).length, 1);
+    equal(mergeRows({emoji: [{shortcode: 'broken'}]}, 6).length, 0);
+
     const web = {kind: 'web', key: 'web', title: 'Search the web for “x”'};
     equal(mergeRows({apps, web}, 6).map(r => r.key).join(','),
         'app:a.desktop,web');
