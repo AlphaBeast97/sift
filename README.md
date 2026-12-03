@@ -34,11 +34,11 @@ The recommended install downloads the latest release, verifies its
 curl -fsSL https://github.com/AlphaBeast97/sift/releases/latest/download/get.sh | bash
 ```
 
-Pin a version with `SIFT_VERSION=v1.0.0`:
+Pin a version with `SIFT_VERSION=v1.2.0`:
 
 ```bash
 curl -fsSL https://github.com/AlphaBeast97/sift/releases/latest/download/get.sh \
-  | SIFT_VERSION=v1.0.0 bash
+  | SIFT_VERSION=v1.2.0 bash
 ```
 
 Prefer to inspect first? Download `get.sh`, `sift-linux-x86_64.tar.gz`, and
@@ -81,13 +81,13 @@ build or run a user installer:
 
 ```bash
 # Debian / Ubuntu
-sudo apt install ./sift_1.0.0_amd64.deb
+sudo apt install ./sift_1.2.0_amd64.deb
 
 # Fedora / openSUSE
-sudo dnf install ./sift-1.0.0-1.x86_64.rpm
+sudo dnf install ./sift-1.2.0-1.x86_64.rpm
 
 # Arch Linux
-sudo pacman -U ./sift-1.0.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./sift-1.2.0-1-x86_64.pkg.tar.zst
 ```
 
 Then enable Sift for your user and log out and back in on Wayland:

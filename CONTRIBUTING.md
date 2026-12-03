@@ -90,9 +90,11 @@ for your pull request.
 
 Releases use `vMAJOR.MINOR.PATCH` tags. Before tagging:
 
-1. Update `version` in `package.json`, `version-name` in
-   `extension/metadata.json`, and `CHANGELOG.md`.
-2. Add `docs/release-notes/<version>.md`.
+1. Update `version` in `package.json`, `package-lock.json`, and
+   `daemon/Cargo.toml`; update `daemon/Cargo.lock` and `version-name` in
+   `extension/metadata.json`. Update the version examples in `README.md`.
+2. Add the new version's section to `CHANGELOG.md` and
+   `docs/release-notes/<version>.md`.
 3. Run `make resources` on GNOME Shell 51 and commit
    `docs/release-notes/<version>-resources.json`.
 4. Run `make test check-pack` and `make test-shell`.
