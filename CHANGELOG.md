@@ -26,6 +26,13 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 - The app grid now defaults to Smart. Existing explicit order choices are
   kept.
 
+### Fixed
+
+- Folder panels shrink to their contents, always show their apps, and close
+  when clicking anywhere outside the panel.
+- The workspace strip keeps its 8px inset, so a partly visible card reads as
+  a pan hint instead of overflowing the panel edge.
+
 ## [1.1.0] - 2026-11-30
 
 ### Added

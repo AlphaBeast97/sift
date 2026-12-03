@@ -61,7 +61,6 @@ export const FolderTile = GObject.registerClass(
                 setIconSize: size => this.setIconSize(size),
             };
             this._renderIcons();
-            this.connect('clicked', () => this._onActivate?.(this));
         }
 
         _renderIcons() {
@@ -91,6 +90,12 @@ export const FolderTile = GObject.registerClass(
             this._iconArea.set_size(size, size);
             this._renderIcons();
             this.queue_relayout();
+        }
+
+        // St.Button clicks go through vfunc_clicked, not activate(); AppIcon
+        // overrides the same hook.
+        vfunc_clicked() {
+            this._onActivate?.(this);
         }
 
         setForcedHighlight(highlighted) {

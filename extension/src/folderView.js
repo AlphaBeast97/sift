@@ -29,8 +29,8 @@ const CLOSE_DURATION = 130;
 export const FolderView = GObject.registerClass(
     class FolderView extends St.Widget {
         _init({iconSize = 96, showLabels = true, animationsEnabled = null,
-            onActivate = null, onMenuClose = null, onRename = null,
-            onReorder = null, onRemove = null, onClose = null} = {}) {
+            onActivate = null, onMenuClose = null,
+            onRename = null, onReorder = null, onRemove = null} = {}) {
             super._init({
                 style_class: 'sift-folder-view',
                 visible: false,
@@ -47,7 +47,6 @@ export const FolderView = GObject.registerClass(
             this._onRename = onRename;
             this._onReorder = onReorder;
             this._onRemove = onRemove;
-            this._onClose = onClose;
 
             this._folder = null;
             this._records = [];
@@ -65,15 +64,6 @@ export const FolderView = GObject.registerClass(
             this._dragMonitor = null;
             this._scrollTimeoutId = 0;
 
-            this._backdrop = new St.Button({
-                style_class: 'sift-folder-backdrop',
-                can_focus: false,
-                reactive: true,
-                accessible_name: 'Close folder',
-            });
-            this._backdrop.connect('clicked', () => this._onClose?.());
-            this.add_child(this._backdrop);
-
             this._panel = new St.Widget({
                 style_class: 'sift-folder-panel',
                 reactive: true,
@@ -82,27 +72,21 @@ export const FolderView = GObject.registerClass(
             });
             this.add_child(this._panel);
 
+            // The view covers the whole grid, so a press outside the panel
+            // lands here; close on it instead of relying on a stage grab.
+            this.connect('button-press-event',
+                (_actor, event) => this._onButtonPress(event));
+
             this._header = new St.BoxLayout({
                 style_class: 'sift-folder-panel-header',
                 orientation: Clutter.Orientation.HORIZONTAL,
             });
-            const backLabel = new St.Label({text: '‹ All apps'});
-            backLabel.clutter_text.y_align = Clutter.ActorAlign.CENTER;
-            this._backButton = new St.Button({
-                style_class: 'sift-folder-back',
-                can_focus: false,
-                y_align: Clutter.ActorAlign.CENTER,
-                child: backLabel,
-                accessible_name: 'All apps',
-            });
-            this._backButton.connect('clicked', () => this._onClose?.());
-
             this._titleLabel = new St.Label({
                 style_class: 'sift-folder-title',
                 x_expand: true,
             });
             this._titleLabel.clutter_text.set({
-                x_align: Clutter.ActorAlign.START,
+                x_align: Clutter.ActorAlign.CENTER,
                 y_align: Clutter.ActorAlign.CENTER,
             });
             this._titleLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
@@ -132,7 +116,6 @@ export const FolderView = GObject.registerClass(
                     this._commitRename();
             });
 
-            this._header.add_child(this._backButton);
             this._header.add_child(this._titleButton);
             this._header.add_child(this._renameEntry);
             this._panel.add_child(this._header);
@@ -143,13 +126,19 @@ export const FolderView = GObject.registerClass(
                 top: PAGE_PADDING,
                 bottom: PAGE_PADDING,
             });
+            // The panel is sized to its content, so the grid is often exactly
+            // one row or one column. FILL alignment divides by zero there and
+            // every tile gets a NaN box; START keeps the page honest.
             this._grid = new IconGrid.IconGrid({
                 allow_incomplete_pages: true,
                 page_padding: padding,
+                page_halign: Clutter.ActorAlign.START,
+                page_valign: Clutter.ActorAlign.START,
                 column_spacing: SPACING,
                 row_spacing: SPACING,
             });
             this._grid.setGridModes([{rows: this._rows, columns: this._columns}]);
+            this._grid.add_style_class_name('sift-folder-grid');
             this._grid.layout_manager.fixed_icon_size = iconSize;
             this._grid.layout_manager.columns_per_page = this._columns;
             this._grid.layout_manager.rows_per_page = this._rows;
@@ -214,7 +203,6 @@ export const FolderView = GObject.registerClass(
 
         open(folder, records) {
             this._panel.remove_all_transitions();
-            this._backdrop.remove_all_transitions();
             this._closing = false;
             this._open = true;
             this._folder = folder;
@@ -226,7 +214,6 @@ export const FolderView = GObject.registerClass(
             if (this._animationsEnabled?.()) {
                 this._panel.opacity = 0;
                 this._panel.set_scale(0.92, 0.92);
-                this._backdrop.opacity = 0;
                 this._panel.ease({
                     opacity: 255,
                     scale_x: 1,
@@ -234,15 +221,9 @@ export const FolderView = GObject.registerClass(
                     duration: OPEN_DURATION,
                     mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
                 });
-                this._backdrop.ease({
-                    opacity: 255,
-                    duration: OPEN_DURATION,
-                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-                });
             } else {
                 this._panel.opacity = 255;
                 this._panel.set_scale(1, 1);
-                this._backdrop.opacity = 255;
             }
         }
 
@@ -264,7 +245,6 @@ export const FolderView = GObject.registerClass(
             this._endDrag();
             this.reactive = false;
             this._panel.remove_all_transitions();
-            this._backdrop.remove_all_transitions();
 
             if (immediate || !this._animationsEnabled?.()) {
                 this._finishClose();
@@ -280,17 +260,11 @@ export const FolderView = GObject.registerClass(
                 mode: Clutter.AnimationMode.EASE_IN_QUAD,
                 onComplete: () => this._finishClose(),
             });
-            this._backdrop.ease({
-                opacity: 0,
-                duration: CLOSE_DURATION,
-                mode: Clutter.AnimationMode.EASE_IN_QUAD,
-            });
             return true;
         }
 
         _finishClose() {
             this._panel.remove_all_transitions();
-            this._backdrop.remove_all_transitions();
             this._closing = false;
             if (this._scrollTimeoutId) {
                 GLib.source_remove(this._scrollTimeoutId);
@@ -299,7 +273,6 @@ export const FolderView = GObject.registerClass(
             this.hide();
             this._panel.opacity = 255;
             this._panel.set_scale(1, 1);
-            this._backdrop.opacity = 255;
             this._destroyTiles();
         }
 
@@ -443,31 +416,32 @@ export const FolderView = GObject.registerClass(
             if (width <= 0 || height <= 0)
                 return;
 
-            this._backdrop.set_size(width, height);
-            this._backdrop.set_position(0, 0);
             if (!this._open)
                 return;
 
+            const count = Math.max(1, this.itemCount);
             const cell = this._cellSize();
             const maxWidth = Math.max(1, width - OUTER_MARGIN);
             const maxColumns = Math.max(1, Math.min(MAX_COLUMNS,
                 Math.floor((maxWidth - PAGE_PADDING * 2 + SPACING) /
                     (cell + SPACING))));
-            const panelWidth = Math.min(maxWidth,
-                maxColumns * cell + (maxColumns - 1) * SPACING +
-                    PAGE_PADDING * 2);
-            const columns = Math.max(1, Math.min(maxColumns,
-                Math.floor((panelWidth - PAGE_PADDING * 2 + SPACING) /
-                    (cell + SPACING))));
-
+            // A folder shrinks to its contents: two apps make a two-column
+            // panel, not an empty four-column page.
+            const columns = Math.max(1, Math.min(maxColumns, count));
             const maxGridHeight = Math.max(1,
                 height - OUTER_MARGIN - HEADER_HEIGHT - INDICATOR_HEIGHT);
-            const rows = Math.max(1, Math.min(MAX_ROWS,
+            const fittedRows = Math.max(1, Math.min(MAX_ROWS,
                 Math.floor((maxGridHeight - PAGE_PADDING * 2 + SPACING) /
                     (cell + SPACING))));
-            const gridHeight = Math.min(maxGridHeight,
-                rows * cell + (rows - 1) * SPACING + PAGE_PADDING * 2);
-            const panelHeight = HEADER_HEIGHT + gridHeight + INDICATOR_HEIGHT;
+            const rows = Math.max(1, Math.min(fittedRows,
+                Math.ceil(count / columns)));
+            const pages = Math.ceil(count / (columns * rows));
+            const indicatorHeight = pages > 1 ? INDICATOR_HEIGHT : 0;
+            const panelWidth = columns * cell + (columns - 1) * SPACING +
+                PAGE_PADDING * 2;
+            const gridHeight = rows * cell + (rows - 1) * SPACING +
+                PAGE_PADDING * 2;
+            const panelHeight = HEADER_HEIGHT + gridHeight + indicatorHeight;
 
             this._panelWidth = panelWidth;
             this._gridHeight = gridHeight;
@@ -492,11 +466,11 @@ export const FolderView = GObject.registerClass(
             }
             this._grid.layout_manager.adaptToSize(panelWidth, gridHeight);
 
-            if (!changed)
-                return;
-
-            this._repage();
-            this._applySelection();
+            if (changed) {
+                this._repage();
+                this._grid.queue_relayout();
+                this._applySelection();
+            }
         }
 
         _cellSize() {
@@ -536,6 +510,7 @@ export const FolderView = GObject.registerClass(
         _syncIndicators() {
             this._indicators.setNPages(this._grid.nPages);
             this._indicators.setCurrentPosition(this._grid.currentPage);
+            this._indicators.visible = this._grid.nPages > 1;
 
             const dots = this._indicators.get_children();
             let dotsWidth = 0;
@@ -677,6 +652,18 @@ export const FolderView = GObject.registerClass(
             }
 
             return DND.DragDropResult.CONTINUE;
+        }
+
+        _onButtonPress(event) {
+            if (!this._open || this._closing)
+                return Clutter.EVENT_PROPAGATE;
+
+            const [x, y] = event.get_coords();
+            if (this._insidePanel(x, y))
+                return Clutter.EVENT_PROPAGATE;
+
+            this.close();
+            return Clutter.EVENT_STOP;
         }
 
         _insidePanel(stageX, stageY) {

@@ -43,11 +43,6 @@ export const WorkspaceView = GObject.registerClass(
                 style_class: 'sift-workspace-view',
                 visible: false,
                 clip_to_allocation: true,
-                x_expand: true,
-                y_expand: true,
-                margin_left: 8,
-                margin_right: 8,
-                margin_bottom: 8,
                 layout_manager: new Clutter.FixedLayout(),
             });
 

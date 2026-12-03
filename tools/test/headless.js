@@ -875,20 +875,42 @@ export async function run() {
     assert(JSON.parse(api.settings.get_string('app-grid-layout'))
         .folders.length === 1, 'the folder is saved');
 
-    api.appGrid.select(api.appGrid._records.indexOf(folderItem));
-    api.overlay.handleKey('Return', 0);
+    const folderTile = api.appGrid._tiles.find(tile =>
+        tile._siftType === 'folder');
+    assert(folderTile !== undefined, 'the folder has a tile');
+    folderTile.vfunc_clicked(1);
     await Scripting.waitLeisure();
     const folderView = api.appGrid._folderView;
-    assert(api.appGrid.folderOpen, 'Enter opens the folder');
+    assert(api.appGrid.folderOpen, 'activating a folder opens the panel');
     assert(folderView.itemCount === 2,
         'the folder shows only its apps');
+    assert(folderView._columns === 2 && folderView._rows === 1,
+        'the folder panel shrinks to its contents');
     assert(api.appGrid._records.some(record => record.type === 'folder'),
         'the main grid keeps the folder tile behind the panel');
     assert(folderView._panel.width < api.appGrid.width &&
         folderView._panel.height < api.appGrid.height,
     'the folder floats over the grid');
+    const [gridX, gridY] = api.appGrid.get_transformed_position();
+    const [panelX, panelY] = folderView._panel.get_transformed_position();
+    assert(panelX >= gridX && panelY >= gridY &&
+        panelX + folderView._panel.width <= gridX + api.appGrid.width &&
+        panelY + folderView._panel.height <= gridY + api.appGrid.height,
+    'the folder panel stays inside the app grid');
     assert(folderView._panel.opacity === 255,
         'the folder panel finishes opening');
+    assert(folderView._tiles.length === 2,
+        'the folder panel holds every member app');
+    assert(folderView._grid.nPages === 1,
+        'a two-app folder fits on one compact page');
+    for (const tile of folderView._tiles) {
+        assert(tile.has_allocation(),
+            'every folder member tile is allocated');
+        const [x, y] = tile.get_transformed_position();
+        assert(x >= panelX && x + tile.width <= panelX + folderView._panel.width &&
+            y >= panelY && y + tile.height <= panelY + folderView._panel.height,
+        'folder member tiles stay inside the panel');
+    }
 
     folderView._titleButton.emit('clicked', 1);
     assert(folderView.renaming, 'clicking the title starts renaming');
@@ -903,6 +925,44 @@ export async function run() {
     await Scripting.waitLeisure();
     assert(api.overlay.visible && !api.appGrid.folderOpen,
         'the grid stays open after leaving a folder');
+
+    api.appGrid.openFolder(folderItem);
+    await Scripting.waitLeisure();
+    const press = (source, x = 0, y = 0) => ({
+        type: () => Clutter.EventType.BUTTON_PRESS,
+        get_source: () => source,
+        get_coords: () => [x, y],
+    });
+    const [folderPanelX, folderPanelY] =
+        folderView._panel.get_transformed_position();
+    const [folderPanelW, folderPanelH] =
+        folderView._panel.get_transformed_size();
+    assert(folderView._onButtonPress(
+        press(folderView._panel, folderPanelX + folderPanelW / 2,
+            folderPanelY + folderPanelH / 2)) ===
+        Clutter.EVENT_PROPAGATE,
+    'a press inside the folder panel leaves it open');
+    assert(folderView._onButtonPress(
+        press(folderView, folderPanelX - 20, folderPanelY - 20)) ===
+        Clutter.EVENT_STOP,
+    'a press on the grid outside the folder is swallowed');
+    assert(!api.appGrid.folderOpen,
+        'clicking the grid outside the folder closes it');
+
+    api.appGrid.openFolder(folderItem);
+    await Scripting.waitLeisure();
+    assert(api.overlay._onEntryPress() === Clutter.EVENT_PROPAGATE,
+        'a search click still reaches the entry');
+    assert(!api.appGrid.folderOpen,
+        'clicking the search field closes the folder');
+
+    api.appGrid.openFolder(folderItem);
+    await Scripting.waitLeisure();
+    assert(api.overlay._onButtonPress(null,
+        press(api.overlay._footer)) === Clutter.EVENT_STOP,
+    'a footer click is swallowed after closing');
+    assert(!api.appGrid.folderOpen,
+        'clicking the footer closes the folder');
 
     api.appGrid.openFolder(folderItem);
     await Scripting.waitLeisure();
@@ -1016,6 +1076,21 @@ export async function run() {
     await settle(api, 'the first workspace open settles');
     assert(footerKeys(api).includes('Type'),
         'the workspace footer shows the filter hint');
+    const workspaceWidth = api.workspaceView.width;
+    const [wsPanelX] = api.overlay._panel.get_transformed_position();
+    const [wsViewX] = api.workspaceView.get_transformed_position();
+    assert(workspaceWidth === api.overlay._panel.width - 16,
+        'the workspace strip is inset like the app grid');
+    assert(Math.round(wsViewX - wsPanelX) === 8,
+        'the workspace strip starts 8px inside the panel');
+    api.workspaceView._strip.set_size(workspaceWidth * 3, 5000);
+    await Scripting.waitLeisure();
+    assert(api.workspaceView.width === workspaceWidth,
+        'a long workspace strip does not widen the panel');
+    assert(api.overlay._footer.allocation.y2 <=
+        api.overlay._content.height + 1,
+    'a tall workspace strip cannot push the footer out of the panel');
+    api.workspaceView._layout();
     await Scripting.waitTestWindows();
     const testWindow = global.get_window_actors()
         .map(actor => actor.meta_window)
@@ -1473,6 +1548,7 @@ export async function run() {
     await settle(api, 'the reset grid settles');
     await closeOverlay(api);
 
+    await openOverlay(api, 'workspace');
     Main.extensionManager.disableExtension(UUID);
     await waitFor(() => Main.extensionManager.lookup(UUID)?.state === ExtensionState.INACTIVE,
         'extension is inactive on disable');
@@ -1516,6 +1592,20 @@ export async function run() {
     global.display.emit('overlay-key');
     await waitFor(() => !api.overlay.visible,
         'Super closes Sift after re-enabling', 2000);
+
+    api.overlay.open('search');
+    await waitFor(() => api.overlay.visible && api.overlay.view === 'search',
+        'search opens after re-enabling', 2000);
+    await settle(api, 'the re-enabled search settles');
+    api.overlay._setView('workspace');
+    await waitFor(() => api.overlay.view === 'workspace',
+        'the workspace opens from search after re-enabling', 2000);
+    await settle(api, 'the re-enabled workspace settles');
+    assert(api.overlay._footer.allocation.y2 <=
+        api.overlay._content.height + 1,
+    'the workspace footer stays inside the content after re-enabling');
+    assert(api.overlay._footer.height >= 32,
+        'the workspace footer keeps its height after re-enabling');
 
     print('sift shell smoke ok');
 }

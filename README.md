@@ -173,7 +173,8 @@ Drag an app onto another app to create a folder, or onto a folder to add it.
 A folder opens as a floating panel over the grid; click its name to rename it,
 and drag an app out of the panel to remove it. Dragging a tile to a new position
 switches the grid to a custom order; the first reorder explains that once. With
-a folder open, **Esc** closes the panel before it closes Sift.
+a folder open, **Esc** closes the panel before it closes Sift. Clicking anywhere
+else in Sift, including the search bar or footer, also closes the folder.
 
 ### Workspaces and windows
 

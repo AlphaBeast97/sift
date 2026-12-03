@@ -33,11 +33,10 @@ const SPACING = 8;
 const INDICATOR_HEIGHT = 28;
 
 export const AppGrid = GObject.registerClass(
-    class AppGrid extends St.BoxLayout {
+    class AppGrid extends St.Widget {
         _init({apps = null, iconSize = 96, showLabels = true, order = 'az',
             settings = null, onActivate = null, onClose = null} = {}) {
             super._init({
-                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'sift-app-grid',
                 x_expand: true,
                 y_expand: true,
@@ -136,7 +135,6 @@ export const AppGrid = GObject.registerClass(
                 onReorder: (appId, targetId) =>
                     this._reorderFolderApp(appId, targetId),
                 onRemove: appId => this._removeFolderApp(appId),
-                onClose: () => this.closeFolder(),
                 onMenuClose: () => this._onClose?.(),
             });
             this.add_child(this._folderView);
@@ -366,6 +364,11 @@ export const AppGrid = GObject.registerClass(
 
         closeFolder() {
             return this._folderView.close();
+        }
+
+        folderContains(actor) {
+            return actor !== this._folderView &&
+                this._folderView.contains(actor);
         }
 
         _folderRecords(folder) {

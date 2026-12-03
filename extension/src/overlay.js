@@ -195,6 +195,7 @@ export const SiftOverlay = GObject.registerClass({
         entryBar.add_child(this._workspacesButton);
 
         this._entry.clutter_text.connect('text-changed', () => this._onTextChanged());
+        this._entry.connect('button-press-event', () => this._onEntryPress());
 
         this._results = new ResultsView({maxRows: this._maxRows});
         this._results.onActivate = (row, options) => this._activateRow(row, options);
@@ -267,6 +268,7 @@ export const SiftOverlay = GObject.registerClass({
                 this._activateWorkspace(workspace),
             onActivateWindow: window => this._activateWindow(window),
         });
+        this._gridView.add_child(this._workspaceView);
 
         this._schedulePrewarm();
 
@@ -293,7 +295,6 @@ export const SiftOverlay = GObject.registerClass({
         this._content.add_child(this._scroll);
         this._content.add_child(this._empty);
         this._content.add_child(this._gridView);
-        this._content.add_child(this._workspaceView);
         this._content.add_child(footer);
 
         this._springs = {
@@ -316,17 +317,8 @@ export const SiftOverlay = GObject.registerClass({
             const symbol = Clutter.keyval_name(event.get_key_symbol());
             return this.handleKey(symbol, event.get_state());
         });
-        this.connect('button-press-event', (_actor, event) => {
-            const [x, y] = event.get_coords();
-            const [px, py] = this._panel.get_transformed_position();
-            const [width, height] = this._panel.get_transformed_size();
-
-            if (x < px || x >= px + width || y < py || y >= py + height) {
-                this.close();
-                return Clutter.EVENT_STOP;
-            }
-            return Clutter.EVENT_PROPAGATE;
-        });
+        this.connect('button-press-event',
+            (actor, event) => this._onButtonPress(actor, event));
 
         this._settingsId = settings.connect('changed::max-results', () => {
             this._maxRows = settings.get_int('max-results');
@@ -557,6 +549,39 @@ export const SiftOverlay = GObject.registerClass({
         if (!this._daemon.unavailable)
             this._serviceUnavailable = false;
         this._syncFooter();
+    }
+
+    _onEntryPress() {
+        if (this._grid?.folderOpen)
+            this._grid.closeFolder();
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    _onButtonPress(_actor, event) {
+        const source = event.get_source();
+        if (this._grid?.folderOpen) {
+            if (!this._grid.folderContains(source)) {
+                this._grid.closeFolder();
+                // A search click should also focus the entry; every other
+                // outside press is swallowed so it cannot launch an app
+                // behind the folder.
+                if (source === this._entry ||
+                    source === this._entry.clutter_text)
+                    return Clutter.EVENT_PROPAGATE;
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        }
+
+        const [x, y] = event.get_coords();
+        const [px, py] = this._panel.get_transformed_position();
+        const [width, height] = this._panel.get_transformed_size();
+
+        if (x < px || x >= px + width || y < py || y >= py + height) {
+            this.close();
+            return Clutter.EVENT_STOP;
+        }
+        return Clutter.EVENT_PROPAGATE;
     }
 
     _onTextChanged() {
@@ -1481,11 +1506,13 @@ export const SiftOverlay = GObject.registerClass({
     }
 
     _toggleView() {
+        this._grid?.closeFolder();
         this._setView(this._view === 'grid' ? 'search' : 'grid');
         this._entry.clutter_text.grab_key_focus();
     }
 
     _toggleWorkspaces() {
+        this._grid?.closeFolder();
         this._setView(this._view === 'workspace' ? 'search' : 'workspace');
         this._entry.clutter_text.grab_key_focus();
     }
@@ -1585,7 +1612,8 @@ export const SiftOverlay = GObject.registerClass({
 
         const grid = this._view === 'grid';
         const workspace = this._view === 'workspace';
-        this._gridView.visible = grid;
+        this._gridView.visible = grid || workspace;
+        this._grid.visible = grid;
         this._workspaceView.visible = workspace;
         this._gridIcon.icon_name = grid
             ? 'edit-find-symbolic' : 'view-app-grid-symbolic';
@@ -1716,6 +1744,10 @@ export const SiftOverlay = GObject.registerClass({
         this._grid.set_position(8, 0);
         this._grid.set_size(viewWidth, viewHeight);
         this._grid.syncSize();
+        // The workspace view shares the grid viewport, so its cards can never
+        // push the footer out of the panel.
+        this._workspaceView.set_position(8, 0);
+        this._workspaceView.set_size(viewWidth, viewHeight);
         this._workspaceView.syncSize();
     }
 

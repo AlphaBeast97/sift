@@ -163,35 +163,43 @@
 }
 
 /* Folders share the app tile geometry: icon square, then the same label. */
-.sift-folder-backdrop {
-    background-color: rgba(0, 0, 0, 0.35);
+/* The compact panel is sized from these metrics, so pin them instead of
+   inheriting the app grid's roomier theme spacing. */
+.sift-folder-grid {
+    page-padding-top: 8px;
+    page-padding-bottom: 8px;
+    page-padding-left: 8px;
+    page-padding-right: 8px;
+    column-spacing: 8px;
+    row-spacing: 8px;
 }
 
 .sift-folder-panel {
-    background-color: rgba(26, 26, 30, 0.97);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    background-color: rgba(28, 30, 36, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 18px;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.sift-light .sift-folder-panel {
+    background-color: rgba(246, 248, 251, 0.94);
+    border-color: rgba(0, 0, 0, 0.08);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+
+.sift-clear .sift-folder-panel {
+    background-color: rgba(20, 22, 28, 0.72);
+    border-color: rgba(255, 255, 255, 0.16);
 }
 
 .sift-folder-panel-header {
-    padding: 0 10px;
+    padding: 0 12px;
     spacing: 6px;
 }
 
-.sift-folder-back {
-    padding: 4px 8px;
-    border-radius: 6px;
-    color: rgba(255, 255, 255, 0.78);
-}
-
-.sift-folder-back:hover {
-    background-color: rgba(255, 255, 255, 0.12);
-}
-
 .sift-folder-title-button {
-    padding: 4px 8px;
-    border-radius: 6px;
+    padding: 4px 10px;
+    border-radius: 8px;
 }
 
 .sift-folder-title-button:hover {
@@ -199,8 +207,8 @@
 }
 
 .sift-folder-title {
-    font-size: 13px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     color: rgba(255, 255, 255, 0.95);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
 }
@@ -235,23 +243,12 @@
     opacity: 0.5;
 }
 
-.sift-light .sift-folder-backdrop {
-    background-color: rgba(0, 0, 0, 0.18);
-}
-
-.sift-light .sift-folder-panel {
-    background-color: rgba(250, 250, 252, 0.97);
-    border-color: rgba(0, 0, 0, 0.12);
-}
-
-.sift-light .sift-folder-back,
 .sift-light .sift-folder-title,
 .sift-light .sift-folder-label {
     color: rgba(0, 0, 0, 0.85);
     text-shadow: none;
 }
 
-.sift-light .sift-folder-back:hover,
 .sift-light .sift-folder-title-button:hover,
 .sift-light .sift-folder-tile:hover,
 .sift-light .sift-folder-tile:focus {
@@ -262,7 +259,6 @@
     background-color: rgba(0, 0, 0, 0.12);
 }
 
-.sift-clear .sift-folder-back,
 .sift-clear .sift-folder-title,
 .sift-clear .sift-folder-label {
     color: rgba(255, 255, 255, 0.95);
