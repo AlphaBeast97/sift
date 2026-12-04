@@ -19,6 +19,7 @@ export function calcRow(calc) {
         title: String(calc.result),
         subtitle: calc.expression,
         result: calc.result,
+        icon: 'accessories-calculator-symbolic',
     };
 }
 

@@ -14,6 +14,7 @@ export function run() {
     const files = [{kind: 'file', key: 'file:/tmp/a.txt', title: 'a.txt'}];
     const rows = mergeRows({calc, apps, files}, 6);
     equal(rows.map(r => r.key).join(','), 'calc,app:a.desktop,file:/tmp/a.txt');
+    equal(rows[0].icon, 'accessories-calculator-symbolic');
     equal(mergeRows({calc, apps, files}, 2).length, 2);
     equal(mergeRows({}, 6).length, 0);
 
