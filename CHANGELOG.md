@@ -7,6 +7,14 @@ All notable changes to Sift are recorded here. The format follows
 Query timings are the median of 100 runs over a synthetic 250,000-entry index,
 measured with `make perf` on GNOME Shell 51. Lower is better.
 
+## [Unreleased]
+
+### Added
+
+- Content search: type `c TODO` or `in:TODO` to scan indexed files for text and
+  show the matching line. Scans stop after one second, skip files over 1 MB,
+  and return up to 50 matches.
+
 ## [1.3.1] - 2026-12-05
 
 ### Fixed

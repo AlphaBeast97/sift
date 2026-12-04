@@ -37,6 +37,7 @@ const CLOSE_FADE_MS = 120;
 const CONTENT_OUT_MS = 80;
 const CONTENT_IN_MS = 120;
 const QUERY_DEBOUNCE_MS = 40;
+const CONTENT_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
 const FILE_QUERY_LIMIT = 20;
 const PREWARM_DELAY_MS = 100;
@@ -623,7 +624,10 @@ export const SiftOverlay = GObject.registerClass({
             return;
 
         const generation = this._queryGeneration;
-        this._queryTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, QUERY_DEBOUNCE_MS, () => {
+        const delay = text.startsWith('c ') || text.startsWith('in:')
+            ? CONTENT_DEBOUNCE_MS
+            : QUERY_DEBOUNCE_MS;
+        this._queryTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             this._queryTimer = 0;
             if (this._settings.get_boolean('settings-search')) {
                 this._settingsSearch.search(text).then(rows => {

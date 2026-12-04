@@ -107,54 +107,80 @@ impl SiftService {
             return Ok(serde_json::json!({"files": []}).to_string());
         }
 
-        let matches = {
-            let state = self.index.read();
-            crate::query::query(&state.entries, text, limit as usize)
-        };
-
-        let files: Vec<_> = matches
-            .iter()
-            .map(|matched| {
+        let content = crate::content::parse(text);
+        let files: Vec<_> = if let Some(needle) = content {
+            let (roots, excludes) = {
+                let config = self.config.read().unwrap();
+                (config.roots.clone(), config.exclude_dirs.clone())
+            };
+            crate::content::search(
+                &roots,
+                &excludes,
+                self.index.as_ref(),
+                needle,
+                limit as usize,
+            )
+            .into_iter()
+            .map(|hit| {
                 serde_json::json!({
-                    "path": matched.path.to_string_lossy(),
-                    "name": matched.name,
-                    "kind": match matched.kind {
-                        EntryKind::File => "file",
-                        EntryKind::Dir => "dir",
-                    },
+                    "path": hit.path.to_string_lossy(),
+                    "name": hit.name,
+                    "kind": "file",
+                    "snippet": hit.snippet,
                 })
             })
-            .collect();
+            .collect()
+        } else {
+            let matches = {
+                let state = self.index.read();
+                crate::query::query(&state.entries, text, limit as usize)
+            };
+            matches
+                .iter()
+                .map(|matched| {
+                    serde_json::json!({
+                        "path": matched.path.to_string_lossy(),
+                        "name": matched.name,
+                        "kind": match matched.kind {
+                            EntryKind::File => "file",
+                            EntryKind::Dir => "dir",
+                        },
+                    })
+                })
+                .collect()
+        };
 
         let mut value = serde_json::json!({"files": files});
-        let calc = match crate::dice::roll(text) {
-            Some(roll) => Some(roll),
-            None if crate::dice::is_roll(text) => None,
-            None => crate::calc::evaluate_with_rates(
-                text,
-                Duration::from_millis(25),
-                self.currency.rates(),
-            ),
-        };
-        if let Some(calc) = calc {
-            value["calc"] = serde_json::json!({
-                "expression": calc.expression,
-                "result": calc.result,
-            });
-        }
+        if content.is_none() {
+            let calc = match crate::dice::roll(text) {
+                Some(roll) => Some(roll),
+                None if crate::dice::is_roll(text) => None,
+                None => crate::calc::evaluate_with_rates(
+                    text,
+                    Duration::from_millis(25),
+                    self.currency.rates(),
+                ),
+            };
+            if let Some(calc) = calc {
+                value["calc"] = serde_json::json!({
+                    "expression": calc.expression,
+                    "result": calc.result,
+                });
+            }
 
-        let emoji: Vec<_> = crate::emoji::query(text, 5)
-            .into_iter()
-            .map(|matched| {
-                serde_json::json!({
-                    "shortcode": matched.shortcode,
-                    "emoji": matched.emoji,
-                    "name": matched.name,
+            let emoji: Vec<_> = crate::emoji::query(text, 5)
+                .into_iter()
+                .map(|matched| {
+                    serde_json::json!({
+                        "shortcode": matched.shortcode,
+                        "emoji": matched.emoji,
+                        "name": matched.name,
+                    })
                 })
-            })
-            .collect();
-        if !emoji.is_empty() {
-            value["emoji"] = serde_json::Value::Array(emoji);
+                .collect();
+            if !emoji.is_empty() {
+                value["emoji"] = serde_json::Value::Array(emoji);
+            }
         }
 
         Ok(value.to_string())

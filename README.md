@@ -154,7 +154,9 @@ apps** under Search → Fullscreen to allow shortcuts there.
   conversions such as `10 USD to EUR` use daily exchange rates; turn off
   **Currency conversion** under Search → Results to stop both conversion and the
   daily request. Type `roll 4d6` or `roll d20` to roll dice. Type `:` followed
-  by an emoji shortcode, such as `:fire` or `:heart`, to search emoji.
+  by an emoji shortcode, such as `:fire` or `:heart`, to search emoji. Type
+  `c TODO` or `in:TODO` to search inside indexed files and show the matching
+  line.
 - **Enter** opens an app or file; on a calculation, currency conversion, dice
   roll, or emoji it copies the result, closes, and pastes it into the focused
   window when there is one. Terminals get the paste shortcut they expect.

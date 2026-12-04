@@ -9,6 +9,7 @@ use tokio::sync::{mpsc, oneshot};
 mod cache;
 mod calc;
 mod config;
+mod content;
 mod currency;
 mod dbus;
 mod dice;

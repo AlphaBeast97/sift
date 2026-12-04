@@ -53,7 +53,9 @@ export function fileRow(file, home) {
         kind: file.kind,
         key: `file:${file.path}`,
         title: file.name,
-        subtitle: abbreviatePath(parentPath(file.path), home),
+        subtitle: typeof file.snippet === 'string' && file.snippet.length > 0
+            ? file.snippet
+            : abbreviatePath(parentPath(file.path), home),
         path: file.path,
         result: file.path,
         icon: file.kind === 'dir' ? 'folder-symbolic' : 'text-x-generic-symbolic',

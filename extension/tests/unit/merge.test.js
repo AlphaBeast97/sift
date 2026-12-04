@@ -67,6 +67,8 @@ export function run() {
     equal(fileRow({path: 'relative', name: 'x', kind: 'file'}, '/home/a'), null);
     equal(fileRow({path: '/a', name: '', kind: 'file'}, '/home/a'), null);
     equal(fileRow({path: '/a/b.txt', name: 'b.txt', kind: 'file'}, '/a').subtitle, '~');
+    equal(fileRow({path: '/a/b.txt', name: 'b.txt', kind: 'file',
+        snippet: 'the needle is here'}, '/a').subtitle, 'the needle is here');
 
     const learned = splitLearned([
         {key: 'file:/a.txt'},
