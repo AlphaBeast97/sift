@@ -9,6 +9,7 @@ use tokio::sync::{mpsc, oneshot};
 mod cache;
 mod calc;
 mod config;
+mod currency;
 mod dbus;
 mod emoji;
 mod index;
@@ -56,6 +57,7 @@ async fn main() {
 
     let index = Arc::new(Index::new(entries, truncated));
     let status = StatusModel::new(manager::root_strings(&config));
+    let currency = Arc::new(currency::Currency::new(currency::rates_path()));
     let config = Arc::new(RwLock::new(config));
     let (commands, commands_rx) = mpsc::unbounded_channel();
     let shutdown = commands.clone();
@@ -63,6 +65,7 @@ async fn main() {
         Arc::clone(&index),
         Arc::clone(&status),
         Arc::clone(&config),
+        Arc::clone(&currency),
         commands,
     );
 

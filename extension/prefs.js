@@ -21,7 +21,8 @@ const SETTINGS_KEYS = [
     'glass-style', 'glass-radius', 'glass-blur', 'animations', 'app-order',
     'app-grid-layout', 'app-grid-hint-seen', 'grid-icon-size', 'max-results',
     'search-height', 'web-search', 'web-search-engine', 'web-browser',
-    'settings-search', 'fullscreen-guard', 'grid-labels', 'disable-overview',
+    'settings-search', 'currency-search', 'fullscreen-guard', 'grid-labels',
+    'disable-overview',
     'update-check',
     'sift-search-shortcut', 'sift-apps-shortcut',
     'sift-workspaces-shortcut',
@@ -700,6 +701,13 @@ export default class SiftPreferences extends ExtensionPreferences {
         settings.bind('settings-search', settingsRow, 'active',
             Gio.SettingsBindFlags.DEFAULT);
         resultsGroup.add(settingsRow);
+        const currencyRow = new Adw.SwitchRow({
+            title: 'Currency conversion',
+            subtitle: 'Convert currencies with daily exchange rates. Sift fetches a fixed rate table at most once a day.',
+        });
+        settings.bind('currency-search', currencyRow, 'active',
+            Gio.SettingsBindFlags.DEFAULT);
+        resultsGroup.add(currencyRow);
         behavior.add(resultsGroup);
 
         const webGroup = new Adw.PreferencesGroup({
@@ -1078,8 +1086,10 @@ export default class SiftPreferences extends ExtensionPreferences {
             'Enter opens the selected app or file. Ctrl+Enter opens apps in a new window and reveals files in the file manager. Ctrl+Space previews a file with GNOME Sushi when it is installed. Esc closes Sift.'));
         searchGroup.add(valueRow('Calculator',
             'Try 2+2*3, 15% of 80, 1 km to m or 2 hours in minutes. Enter or Ctrl+C copies the result.'));
+        searchGroup.add(valueRow('Currency conversion',
+            'Try 10 USD to EUR. Sift uses a daily EUR-based rate table from Frankfurter/ECB. Turn it off under Search → Results; no rate request is made while it is off.'));
         searchGroup.add(valueRow('Web results',
-            'Off by default. Turn on Search the web under Search → Web, then type an address like example.com or localhost:3000 to open it, or a phrase to get a last "Search the web" row. The row appears only when local results leave room, and Sift never contacts the network by itself. Pick Default or an installed browser under Search → Web.'));
+            'Off by default. Turn on Search the web under Search → Web, then type an address like example.com or localhost:3000 to open it, or a phrase to get a last "Search the web" row. The row appears only when local results leave room, and it never contacts the network until you open it. Pick Default or an installed browser under Search → Web.'));
         searchGroup.add(valueRow('Settings panels',
             'Off by default. Turn on Search settings panels under Search → Results, then type a panel name such as display, sound or wifi to open it directly. Multi-word queries try the meaningful words when needed.'));
         page.add(searchGroup);
@@ -1108,7 +1118,7 @@ export default class SiftPreferences extends ExtensionPreferences {
         filesGroup.add(valueRow('What is skipped',
             'Hidden entries, symlinks, unreadable folders, other filesystems, and common build, dependency and cache folders are skipped.'));
         filesGroup.add(valueRow('Stays on this computer',
-            'The index is stored locally and searches are not sent anywhere.'));
+            'The index is stored locally and searches are not sent anywhere. The optional currency feature makes one fixed daily request for exchange rates; your query is never included.'));
         filesGroup.add(valueRow('Usage stays local',
             'App launch counts and repeated search choices are stored in ~/.local/state/sift/usage.json. Clear them under Search → App grid.'));
         page.add(filesGroup);

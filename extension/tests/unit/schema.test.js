@@ -27,6 +27,7 @@ export function run() {
     equal(settings.get_string('web-search-engine'), 'duckduckgo');
     equal(settings.get_string('web-browser'), '');
     equal(settings.get_boolean('settings-search'), false);
+    equal(settings.get_boolean('currency-search'), true);
     equal(settings.get_boolean('fullscreen-guard'), true);
     equal(settings.get_boolean('grid-labels'), true);
     equal(settings.get_int('grid-icon-size'), 96);
@@ -48,5 +49,5 @@ export function run() {
     equal(range('search-height').join(','), '144,716');
 
     equal(schema.list_keys().sort().join(','),
-        'animations,app-grid-hint-seen,app-grid-layout,app-order,disable-overview,fullscreen-guard,glass-blur,glass-brightness,glass-light-brightness,glass-mode,glass-radius,glass-style,grid-icon-size,grid-labels,max-results,search-height,settings-search,sift-apps-shortcut,sift-search-shortcut,sift-workspaces-shortcut,update-check,web-browser,web-search,web-search-engine');
+        'animations,app-grid-hint-seen,app-grid-layout,app-order,currency-search,disable-overview,fullscreen-guard,glass-blur,glass-brightness,glass-light-brightness,glass-mode,glass-radius,glass-style,grid-icon-size,grid-labels,max-results,search-height,settings-search,sift-apps-shortcut,sift-search-shortcut,sift-workspaces-shortcut,update-check,web-browser,web-search,web-search-engine');
 }

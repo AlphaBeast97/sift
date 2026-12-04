@@ -17,11 +17,11 @@
 
 Sift replaces the GNOME overview with a fast, local-first launcher. Press
 **Super**, type, and open an app, file, folder, settings panel, or web result,
-or copy and paste a calculation or emoji. **Super+A** opens an app grid and
-**Super+Tab** opens a workspace switcher with live window thumbnails. The
-interface and liquid glass run in GJS; file indexing, fuzzy matching,
-calculations, and emoji lookup run in a small Rust daemon (`siftd`) so the shell
-stays responsive.
+or copy and paste a calculation, currency conversion, or emoji. **Super+A**
+opens an app grid and **Super+Tab** opens a workspace switcher with live window
+thumbnails. The interface and liquid glass run in GJS; file indexing, fuzzy
+matching, calculations, currency conversion, and emoji lookup run in a small
+Rust daemon (`siftd`) so the shell stays responsive.
 
 Sift never phones home. File search reads names only, app usage stays on your
 machine, and web search is off until you turn it on.
@@ -150,17 +150,22 @@ apps** under Search → Fullscreen to allow shortcuts there.
 ### Search
 
 - Type to search applications. Two or more characters also search file and
-  folder names and evaluate arithmetic and unit expressions. Type `:` followed
-  by an emoji shortcode, such as `:fire` or `:heart`, to search emoji.
-- **Enter** opens an app or file; on a calculation or emoji it copies the result,
-  closes, and pastes it into the focused window when there is one. Terminals get
-  the paste shortcut they expect. **Ctrl+Enter** opens a new app window or
-  reveals a file in the file manager. **Ctrl+C** copies the selected calculation
-  or emoji without pasting. **Ctrl+Space** previews the selected file with GNOME
-  Sushi when it is installed.
+  folder names and evaluate arithmetic and unit expressions. Currency
+  conversions such as `10 USD to EUR` use daily ECB rates; turn off **Currency
+  conversion** under Search → Results to stop both conversion and the daily
+  request. Type `:` followed by an emoji shortcode, such as `:fire` or
+  `:heart`, to search emoji.
+- **Enter** opens an app or file; on a calculation, currency conversion, or
+  emoji it copies the result, closes, and pastes it into the focused window when
+  there is one. Terminals get the paste shortcut they expect. **Ctrl+Enter**
+  opens a new app window or reveals a file in the file manager. **Ctrl+C** copies
+  the selected calculation, currency conversion, or emoji without pasting.
+  **Ctrl+Space** previews the selected file with GNOME Sushi when it is
+  installed.
 - Web results are off by default. Turn on **Search the web** under Search → Web,
   then type an address such as `example.com`, or a phrase to get a last
-  **Search the web** row. Sift never contacts the network by itself.
+  **Search the web** row. Sift only contacts the network for web results you
+  open, or for the fixed daily currency-rate refresh.
 - Settings panel results are off by default. Turn on **Search settings panels**
   under Search → Results, then type part of a panel name such as `display` or
   `wifi` to open it directly.
@@ -381,8 +386,9 @@ process. CI is owner-gated: it runs when the owner pushes to `main`, adds the
 
 The extension talks to `siftd` over the session bus at
 `io.github.alphabeast97.Sift` / `/io/github/alphabeast97/Sift`. The daemon
-exposes `Ping`, `Query`, `Reindex`, `EnsureFresh`, and `Quit`, plus `Status` and
-`Config` properties. The extension and daemon are versioned together.
+exposes `Ping`, `Query`, `Reindex`, `EnsureFresh`, `SetCurrencyEnabled`, and
+`Quit`, plus `Status` and `Config` properties. The extension and daemon are
+versioned together.
 
 ## Uninstall
 

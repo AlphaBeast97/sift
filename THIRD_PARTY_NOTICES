@@ -25,6 +25,12 @@ emojis
   Used by siftd for GitHub emoji shortcode and CLDR name lookup. Emoji data is
   © Unicode, Inc. and distributed under the Unicode License v3.
 
+ureq
+  License: MIT OR Apache-2.0
+  Source: https://github.com/algesten/ureq
+  Used by siftd for the fixed daily exchange-rate request. TLS is handled by
+  rustls, whose license is Apache-2.0 OR ISC OR MIT.
+
 Other Rust dependencies
 -----------------------
 

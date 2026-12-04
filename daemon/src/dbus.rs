@@ -8,6 +8,7 @@ use zbus::fdo;
 use zbus::object_server::SignalEmitter;
 
 use crate::config::Config;
+use crate::currency::Currency;
 use crate::index::{EntryKind, Index};
 use crate::status::StatusModel;
 
@@ -70,6 +71,7 @@ pub struct SiftService {
     index: Arc<Index>,
     status: Arc<StatusModel>,
     config: Arc<RwLock<Config>>,
+    currency: Arc<Currency>,
     commands: mpsc::UnboundedSender<Command>,
 }
 
@@ -78,12 +80,14 @@ impl SiftService {
         index: Arc<Index>,
         status: Arc<StatusModel>,
         config: Arc<RwLock<Config>>,
+        currency: Arc<Currency>,
         commands: mpsc::UnboundedSender<Command>,
     ) -> Self {
         Self {
             index,
             status,
             config,
+            currency,
             commands,
         }
     }
@@ -123,7 +127,9 @@ impl SiftService {
             .collect();
 
         let mut value = serde_json::json!({"files": files});
-        if let Some(calc) = crate::calc::evaluate(text, Duration::from_millis(25)) {
+        if let Some(calc) =
+            crate::calc::evaluate_with_rates(text, Duration::from_millis(25), self.currency.rates())
+        {
             value["calc"] = serde_json::json!({
                 "expression": calc.expression,
                 "result": calc.result,
@@ -149,6 +155,10 @@ impl SiftService {
 
     fn reindex(&self) {
         let _ = self.commands.send(Command::Reindex);
+    }
+
+    fn set_currency_enabled(&self, enabled: bool) {
+        self.currency.set_enabled(enabled);
     }
 
     fn ensure_fresh(&self) {
@@ -220,7 +230,10 @@ mod tests {
             std::path::Path::new("/home/alice"),
         )));
         let (commands, _receiver) = mpsc::unbounded_channel();
-        let service = SiftService::new(index, status, config, commands);
+        let currency = Arc::new(Currency::new(std::path::PathBuf::from(
+            "/nonexistent/sift/rates.json",
+        )));
+        let service = SiftService::new(index, status, config, currency, commands);
 
         let files: serde_json::Value =
             serde_json::from_str(&service.query("report".to_owned(), 10).unwrap()).unwrap();
@@ -245,6 +258,35 @@ mod tests {
     }
 
     #[test]
+    fn currency_can_be_enabled_and_used() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("rates.json");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        std::fs::write(
+            &path,
+            format!(r#"{{"fetched_at":{now},"rates":{{"USD":1.1}}}}"#),
+        )
+        .unwrap();
+
+        let index = Arc::new(Index::new(Vec::new(), false));
+        let status = StatusModel::new(vec!["/home/alice".to_owned()]);
+        let config = Arc::new(RwLock::new(crate::config::default_config(
+            std::path::Path::new("/home/alice"),
+        )));
+        let currency = Arc::new(Currency::new(path));
+        let (commands, _receiver) = mpsc::unbounded_channel();
+        let service = SiftService::new(index, status, config, currency, commands);
+
+        service.set_currency_enabled(true);
+        let calc: serde_json::Value =
+            serde_json::from_str(&service.query("1 USD to EUR".to_owned(), 10).unwrap()).unwrap();
+        assert_eq!(calc["calc"]["result"], "approx. 0.91 EUR");
+    }
+
+    #[test]
     fn config_property_reports_the_active_config() {
         let index = Arc::new(Index::new(Vec::new(), false));
         let status = StatusModel::new(vec!["/home/alice".to_owned()]);
@@ -252,7 +294,10 @@ mod tests {
             std::path::Path::new("/home/alice"),
         )));
         let (commands, _receiver) = mpsc::unbounded_channel();
-        let service = SiftService::new(index, status, config, commands);
+        let currency = Arc::new(Currency::new(std::path::PathBuf::from(
+            "/nonexistent/sift/rates.json",
+        )));
+        let service = SiftService::new(index, status, config, currency, commands);
 
         let config: serde_json::Value = serde_json::from_str(&service.config_json()).unwrap();
         assert_eq!(config["roots"][0], "/home/alice");

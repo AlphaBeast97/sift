@@ -16,6 +16,7 @@ serde_json = "1"
 toml = "1.1"
 zbus = { version = "6.2.1", default-features = false, features = ["tokio", "tokio-multithread", "proxy", "service"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }
+ureq = { version = "3.4.2", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
 tempfile = "3"

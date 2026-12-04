@@ -11,6 +11,10 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ### Added
 
+- Currency conversion: type `10 USD to EUR` in search. Sift uses daily
+  EUR-based Frankfurter/ECB rates, caches them locally, and refreshes at most
+  once a day. Turn it off under Search → Results to stop conversions and the
+  request.
 - Emoji search: type `:` followed by a shortcode such as `:fire` or `:heart`,
   then press Enter or Ctrl+C to copy the emoji.
 

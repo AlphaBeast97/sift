@@ -21,6 +21,9 @@ const INTERFACE_XML = `
     </method>
     <method name="Reindex"/>
     <method name="EnsureFresh"/>
+    <method name="SetCurrencyEnabled">
+      <arg type="b" direction="in"/>
+    </method>
     <method name="Quit"/>
     <property name="Status" type="s" access="read"/>
     <property name="Config" type="s" access="read"/>
@@ -31,8 +34,9 @@ const INTERFACE_XML = `
 </node>`;
 
 export class Daemon {
-    constructor({version = null, onChanged = null} = {}) {
+    constructor({version = null, currencyEnabled = false, onChanged = null} = {}) {
         this._version = version;
+        this._currencyEnabled = currencyEnabled;
         this._onChanged = onChanged;
         this._proxy = null;
         this._cancellable = null;
@@ -91,6 +95,7 @@ export class Daemon {
                 this._proxy.connect('notify::g-name-owner', () => this._nameOwnerChanged());
                 this._readStatus();
                 this._pingForVersion();
+                this._syncCurrency();
                 this._changed();
             });
     }
@@ -141,6 +146,19 @@ export class Daemon {
         this._fire('Reindex');
     }
 
+    setCurrencyEnabled(enabled) {
+        this._currencyEnabled = enabled;
+        this._syncCurrency();
+    }
+
+    _syncCurrency() {
+        if (!this.available)
+            return;
+
+        this._call('SetCurrencyEnabled',
+            new GLib.Variant('(b)', [this._currencyEnabled])).catch(() => {});
+    }
+
     _fire(method) {
         if (!this.available || Date.now() < this._retryAt)
             return;
@@ -189,6 +207,7 @@ export class Daemon {
         this._nameOwner = this._proxy?.g_name_owner ?? null;
         this._retryAt = 0;
         this._readStatus();
+        this._syncCurrency();
         this._changed();
     }
 

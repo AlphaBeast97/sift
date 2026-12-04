@@ -3,6 +3,8 @@ use std::time::{Duration, Instant};
 
 use fend_core::{Context, Interrupt, evaluate_with_interrupt};
 
+use crate::currency::CurrencyRates;
+
 const MAX_INPUT: usize = 512;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,7 +13,16 @@ pub struct CalcResult {
     pub result: String,
 }
 
+#[cfg(test)]
 pub fn evaluate(input: &str, timeout: Duration) -> Option<CalcResult> {
+    evaluate_with_rates(input, timeout, None)
+}
+
+pub fn evaluate_with_rates(
+    input: &str,
+    timeout: Duration,
+    rates: Option<CurrencyRates>,
+) -> Option<CalcResult> {
     let expression = input.trim();
     if !looks_like_calculation(expression) {
         return None;
@@ -23,6 +34,9 @@ pub fn evaluate(input: &str, timeout: Duration) -> Option<CalcResult> {
     }
 
     let mut context = Context::new();
+    if let Some(rates) = rates {
+        context.set_exchange_rate_handler_v2(rates);
+    }
     let deadline = Deadline::new(timeout);
     let result = evaluate_with_interrupt(expression, &mut context, &deadline).ok()?;
     let result = tidy_result(result.get_main_result().trim());
@@ -163,6 +177,24 @@ mod tests {
             "21"
         );
         assert!(evaluate("10 USD to EUR", Duration::from_millis(25)).is_none());
+    }
+
+    #[test]
+    fn converts_currency_when_rates_are_available() {
+        let rates = CurrencyRates::new(std::collections::HashMap::from([("USD".to_owned(), 1.1)]));
+        assert_eq!(
+            evaluate_with_rates(
+                "1 USD to EUR",
+                Duration::from_millis(25),
+                Some(rates.clone())
+            )
+            .unwrap()
+            .result,
+            "approx. 0.91 EUR"
+        );
+        assert!(
+            evaluate_with_rates("1 USD to XYZ", Duration::from_millis(25), Some(rates)).is_none()
+        );
     }
 
     #[test]
