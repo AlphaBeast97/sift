@@ -899,7 +899,11 @@ export default class SiftPreferences extends ExtensionPreferences {
                 checkButton.sensitive = !['checking', 'downloading', 'installing']
                     .includes(state.state);
                 installButton.sensitive = systemWide || state.state === 'available';
-                if (state.state === 'available') {
+                if (state.state === 'checking') {
+                    changesGroup.description = 'Changes in the available release.';
+                    changes.label = 'Checking for updates…';
+                    changes.add_css_class('dim-label');
+                } else if (state.state === 'available') {
                     changesGroup.description = `Changes in Sift ${state.tag}.`;
                     if (state.body) {
                         changes.set_markup(releaseMarkup(state.body));
@@ -911,6 +915,10 @@ export default class SiftPreferences extends ExtensionPreferences {
                 } else if (state.state === 'current') {
                     changesGroup.description = 'You are running the latest release.';
                     changes.label = 'No update available. New releases appear here with their changelog.';
+                    changes.add_css_class('dim-label');
+                } else if (state.state === 'error') {
+                    changesGroup.description = 'Changes in the available release.';
+                    changes.label = 'Could not check for updates.';
                     changes.add_css_class('dim-label');
                 }
                 if (state.state === 'done')

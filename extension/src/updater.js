@@ -4,10 +4,11 @@ import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
 import {
+    downloadUrl,
     isNewer,
     parseChecksums,
-    RELEASE_API,
-    releaseAssets,
+    RELEASE_PAGE,
+    releaseTag,
 } from './lib/update.js';
 
 const BUNDLE = 'sift-linux-x86_64.tar.gz';
@@ -86,34 +87,32 @@ export class Updater {
         if (!quiet)
             this._state('checking', 'Checking for updates…');
 
-        const message = Soup.Message.new('GET', RELEASE_API);
+        const message = Soup.Message.new('GET', RELEASE_PAGE);
         if (!message) {
             this._checking = false;
             this._state('error', 'Could not create the update request.');
             return;
         }
-        message.request_headers.append('Accept', 'application/vnd.github+json');
+        message.request_headers.append('Accept', 'text/html');
         message.request_headers.append('User-Agent', USER_AGENT);
 
         this._session.send_and_read_async(message, GLib.PRIORITY_DEFAULT,
             this._cancellable, (session, result) => {
                 this._checking = false;
                 try {
-                    const bytes = session.send_and_read_finish(result);
+                    session.send_and_read_finish(result);
                     if (message.status_code !== Soup.Status.OK)
                         throw new Error(`GitHub returned HTTP ${message.status_code}`);
-                    const release = JSON.parse(
-                        new TextDecoder().decode(bytes.get_data()));
-                    this._release = release;
-                    const tag = release.tag_name;
+                    const tag = releaseTag(message.get_uri().to_string());
                     if (!tag)
                         throw new Error('The release has no tag.');
+                    this._release = {tag_name: tag};
                     if (cache)
                         writeCache(tag);
                     if (isNewer(tag, this._current)) {
                         this._state('available',
                             `Sift ${tag} is available (installed: ${this._current}).`,
-                            {tag, body: release.body ?? ''});
+                            {tag});
                     } else if (!quiet) {
                         this._state('current',
                             `Sift ${this._current} is up to date.`);
@@ -129,12 +128,7 @@ export class Updater {
         if (this._installing || !this._release)
             return;
         const tag = this._release.tag_name;
-        const assets = releaseAssets(this._release);
-        const missing = ASSETS.filter(name => !assets.has(name));
-        if (missing.length > 0) {
-            this._state('error', `Release ${tag} is missing: ${missing.join(', ')}`);
-            return;
-        }
+        const assets = new Map(ASSETS.map(name => [name, downloadUrl(tag, name)]));
 
         this._installing = true;
         const safeTag = String(tag).replace(/[^0-9A-Za-z._-]/gu, '_');

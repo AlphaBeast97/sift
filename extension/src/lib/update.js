@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-export const RELEASE_API =
-    'https://api.github.com/repos/AlphaBeast97/sift/releases/latest';
+export const RELEASE_PAGE =
+    'https://github.com/AlphaBeast97/sift/releases/latest';
+
+export function releaseTag(uri) {
+    const match = String(uri ?? '').match(/\/releases\/tag\/([^/?#]+)/u);
+    return match ? decodeURIComponent(match[1]) : null;
+}
 
 export function parseVersion(value) {
     const match = String(value ?? '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)/u);
@@ -36,11 +41,6 @@ export function parseChecksums(text) {
     return sums;
 }
 
-export function releaseAssets(release) {
-    const assets = new Map();
-    for (const asset of release?.assets ?? []) {
-        if (asset?.name && asset?.browser_download_url)
-            assets.set(asset.name, asset.browser_download_url);
-    }
-    return assets;
+export function downloadUrl(tag, name) {
+    return `https://github.com/AlphaBeast97/sift/releases/download/${encodeURIComponent(tag)}/${name}`;
 }

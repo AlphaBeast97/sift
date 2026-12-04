@@ -2,10 +2,11 @@
 import {assert, equal} from './assert.js';
 import {
     compareVersions,
+    downloadUrl,
     isNewer,
     parseChecksums,
     parseVersion,
-    releaseAssets,
+    releaseTag,
 } from '../../src/lib/update.js';
 
 const SHA = 'a'.repeat(64);
@@ -27,12 +28,10 @@ export function run() {
     equal(sums.get('sift@example.zip'), SHA);
     equal(sums.size, 2);
 
-    const assets = releaseAssets({
-        assets: [
-            {name: 'siftd', browser_download_url: 'https://example.test/siftd'},
-            {name: 'missing'},
-        ],
-    });
-    equal(assets.get('siftd'), 'https://example.test/siftd');
-    equal(assets.size, 1);
+    equal(downloadUrl('v1.3.0', 'sift-linux-x86_64.tar.gz'),
+        'https://github.com/AlphaBeast97/sift/releases/download/v1.3.0/sift-linux-x86_64.tar.gz');
+
+    equal(releaseTag('https://github.com/AlphaBeast97/sift/releases/tag/v1.3.0'),
+        'v1.3.0');
+    equal(releaseTag('https://github.com/AlphaBeast97/sift/releases/latest'), null);
 }

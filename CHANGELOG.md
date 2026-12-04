@@ -7,6 +7,13 @@ All notable changes to Sift are recorded here. The format follows
 Query timings are the median of 100 runs over a synthetic 250,000-entry index,
 measured with `make perf` on GNOME Shell 51. Lower is better.
 
+## [Unreleased]
+
+### Fixed
+
+- Update checks no longer fail with HTTP 403 when GitHub's anonymous API rate
+  limit is exhausted; Sift reads the release page instead.
+
 ## [1.3.0] - 2026-12-05
 
 ### Added
