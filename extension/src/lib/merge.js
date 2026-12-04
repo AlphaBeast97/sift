@@ -34,7 +34,7 @@ export function emojiRow(match) {
         title: `${match.emoji}  :${match.shortcode}:`,
         subtitle: typeof match.name === 'string' ? match.name : '',
         result: match.emoji,
-        icon: 'face-smile-symbolic',
+        icon: 'emoji-people-symbolic',
     };
 }
 

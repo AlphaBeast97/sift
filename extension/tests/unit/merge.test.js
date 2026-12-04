@@ -26,6 +26,7 @@ export function run() {
     equal(emojiRows[0].title, '🔥  :fire:');
     equal(emojiRows[0].subtitle, 'fire');
     equal(emojiRows[0].result, '🔥');
+    equal(emojiRows[0].icon, 'emoji-people-symbolic');
     equal(mergeRows({emoji: [emoji]}, 1).length, 1);
     equal(mergeRows({emoji: [{shortcode: 'broken'}]}, 6).length, 0);
 
