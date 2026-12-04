@@ -151,7 +151,7 @@ apps** under Search → Fullscreen to allow shortcuts there.
 
 - Type to search applications. Two or more characters also search file and
   folder names and evaluate arithmetic and unit expressions. Currency
-  conversions such as `10 USD to EUR` use daily ECB rates; turn off **Currency
+  conversions such as `10 USD to EUR` use daily exchange rates; turn off **Currency
   conversion** under Search → Results to stop both conversion and the daily
   request. Type `:` followed by an emoji shortcode, such as `:fire` or
   `:heart`, to search emoji.

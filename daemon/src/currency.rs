@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use fend_core::{ExchangeRateFnV2, ExchangeRateFnV2Options};
 use serde::{Deserialize, Serialize};
 
-const RATES_URL: &str = "https://api.frankfurter.dev/v1/latest?from=EUR";
+const RATES_URL: &str = "https://open.er-api.com/v6/latest/EUR";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_AGE_SECS: u64 = 24 * 60 * 60;
 const RETRY_SECS: u64 = 60 * 60;
@@ -17,7 +17,9 @@ const MAX_CACHE_BYTES: u64 = 64 * 1024;
 const MAX_RATES: usize = 512;
 
 #[derive(Debug, Deserialize)]
-struct Frankfurter {
+struct RateResponse {
+    result: String,
+    base_code: String,
     rates: HashMap<String, f64>,
 }
 
@@ -192,9 +194,9 @@ fn fetch_rates() -> Result<(u64, CurrencyRates), Box<dyn std::error::Error + Sen
         .with_config()
         .limit(MAX_CACHE_BYTES)
         .read_to_string()?;
-    let payload: Frankfurter = serde_json::from_str(&text)?;
-    if payload.rates.is_empty() {
-        return Err("exchange rate response was empty".into());
+    let payload: RateResponse = serde_json::from_str(&text)?;
+    if payload.result != "success" || payload.base_code != "EUR" || payload.rates.is_empty() {
+        return Err("exchange rate response was not a successful EUR table".into());
     }
     Ok((unix_now(), CurrencyRates::new(payload.rates)))
 }
@@ -213,6 +215,7 @@ mod tests {
         CurrencyRates::new(HashMap::from([
             ("USD".to_owned(), 1.1),
             ("GBP".to_owned(), 0.8),
+            ("PKR".to_owned(), 300.0),
             ("bad".to_owned(), 0.0),
         ]))
     }
@@ -223,6 +226,7 @@ mod tests {
         assert_eq!(rates.0.get("EUR"), Some(&1.0));
         assert_eq!(rates.0.get("USD"), Some(&1.1));
         assert!(rates.0.get("GBP").is_some());
+        assert!(rates.0.get("PKR").is_some());
         assert!(rates.0.get("bad").is_none());
     }
 

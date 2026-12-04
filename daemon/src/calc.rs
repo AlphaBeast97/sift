@@ -181,7 +181,10 @@ mod tests {
 
     #[test]
     fn converts_currency_when_rates_are_available() {
-        let rates = CurrencyRates::new(std::collections::HashMap::from([("USD".to_owned(), 1.1)]));
+        let rates = CurrencyRates::new(std::collections::HashMap::from([
+            ("USD".to_owned(), 1.1),
+            ("PKR".to_owned(), 300.0),
+        ]));
         assert_eq!(
             evaluate_with_rates(
                 "1 USD to EUR",
@@ -191,6 +194,16 @@ mod tests {
             .unwrap()
             .result,
             "approx. 0.91 EUR"
+        );
+        assert_eq!(
+            evaluate_with_rates(
+                "1 EUR to PKR",
+                Duration::from_millis(25),
+                Some(rates.clone())
+            )
+            .unwrap()
+            .result,
+            "300 PKR"
         );
         assert!(
             evaluate_with_rates("1 USD to XYZ", Duration::from_millis(25), Some(rates)).is_none()
