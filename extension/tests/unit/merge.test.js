@@ -15,6 +15,8 @@ export function run() {
     const rows = mergeRows({calc, apps, files}, 6);
     equal(rows.map(r => r.key).join(','), 'calc,app:a.desktop,file:/tmp/a.txt');
     equal(rows[0].icon, 'accessories-calculator-symbolic');
+    equal(calcRow({expression: 'roll 4d6', result: '14'}).icon,
+        'input-gaming-symbolic');
     equal(mergeRows({calc, apps, files}, 2).length, 2);
     equal(mergeRows({}, 6).length, 0);
 

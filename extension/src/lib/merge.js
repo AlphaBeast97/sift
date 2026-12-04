@@ -13,13 +13,16 @@ export function appRow(record) {
 }
 
 export function calcRow(calc) {
+    const expression = String(calc.expression ?? '');
     return {
         kind: 'calc',
         key: 'calc',
         title: String(calc.result),
-        subtitle: calc.expression,
+        subtitle: expression,
         result: calc.result,
-        icon: 'accessories-calculator-symbolic',
+        icon: expression.startsWith('roll ')
+            ? 'input-gaming-symbolic'
+            : 'accessories-calculator-symbolic',
     };
 }
 

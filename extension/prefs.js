@@ -1088,6 +1088,8 @@ export default class SiftPreferences extends ExtensionPreferences {
             'Try 2+2*3, 15% of 80, 1 km to m or 2 hours in minutes. Enter or Ctrl+C copies the result.'));
         searchGroup.add(valueRow('Currency conversion',
             'Try 10 USD to EUR or 5 USD to PKR. Sift uses a daily EUR-based rate table covering most world currencies. Turn it off under Search → Results; no rate request is made while it is off.'));
+        searchGroup.add(valueRow('Dice roller',
+            'Try roll 4d6 or roll d20. Enter or Ctrl+C copies the total.'));
         searchGroup.add(valueRow('Web results',
             'Off by default. Turn on Search the web under Search → Web, then type an address like example.com or localhost:3000 to open it, or a phrase to get a last "Search the web" row. The row appears only when local results leave room, and it never contacts the network until you open it. Pick Default or an installed browser under Search → Web.'));
         searchGroup.add(valueRow('Settings panels',

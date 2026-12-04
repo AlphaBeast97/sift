@@ -12,9 +12,10 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 ### Added
 
 - Currency conversion: type `10 USD to EUR` in search. Sift uses daily
-  EUR-based daily rates, caches them locally, and refreshes at most
-  once a day. Turn it off under Search → Results to stop conversions and the
-  request.
+  EUR-based rates, caches them locally, and refreshes at most once a day. Turn
+  it off under Search → Results to stop conversions and the request.
+- Dice roller: type `roll 4d6` or `roll d20` to roll dice with a system random
+  source. The result shows the total and each die.
 - Emoji search: type `:` followed by a shortcode such as `:fire` or `:heart`,
   then press Enter or Ctrl+C to copy the emoji.
 

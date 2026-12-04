@@ -11,6 +11,7 @@ mod calc;
 mod config;
 mod currency;
 mod dbus;
+mod dice;
 mod emoji;
 mod index;
 mod manager;

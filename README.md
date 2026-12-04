@@ -151,17 +151,17 @@ apps** under Search → Fullscreen to allow shortcuts there.
 
 - Type to search applications. Two or more characters also search file and
   folder names and evaluate arithmetic and unit expressions. Currency
-  conversions such as `10 USD to EUR` use daily exchange rates; turn off **Currency
-  conversion** under Search → Results to stop both conversion and the daily
-  request. Type `:` followed by an emoji shortcode, such as `:fire` or
-  `:heart`, to search emoji.
-- **Enter** opens an app or file; on a calculation, currency conversion, or
-  emoji it copies the result, closes, and pastes it into the focused window when
-  there is one. Terminals get the paste shortcut they expect. **Ctrl+Enter**
-  opens a new app window or reveals a file in the file manager. **Ctrl+C** copies
-  the selected calculation, currency conversion, or emoji without pasting.
-  **Ctrl+Space** previews the selected file with GNOME Sushi when it is
-  installed.
+  conversions such as `10 USD to EUR` use daily exchange rates; turn off
+  **Currency conversion** under Search → Results to stop both conversion and the
+  daily request. Type `roll 4d6` or `roll d20` to roll dice. Type `:` followed
+  by an emoji shortcode, such as `:fire` or `:heart`, to search emoji.
+- **Enter** opens an app or file; on a calculation, currency conversion, dice
+  roll, or emoji it copies the result, closes, and pastes it into the focused
+  window when there is one. Terminals get the paste shortcut they expect.
+  **Ctrl+Enter** opens a new app window or reveals a file in the file manager.
+  **Ctrl+C** copies the selected calculation, currency conversion, dice roll, or
+  emoji without pasting. **Ctrl+Space** previews the selected file with GNOME
+  Sushi when it is installed.
 - Web results are off by default. Turn on **Search the web** under Search → Web,
   then type an address such as `example.com`, or a phrase to get a last
   **Search the web** row. Sift only contacts the network for web results you
