@@ -89,6 +89,8 @@ mod tests {
         assert_eq!(parse("101d6"), None);
         assert_eq!(parse("4d1"), None);
         assert_eq!(parse("4d1001"), None);
+        assert_eq!(parse("4d10000000000000000000"), None);
+        assert_eq!(parse("99999999999999999999d6"), None);
         assert_eq!(parse("4d6x"), None);
         assert!(roll("roll d6").is_some());
         assert!(roll("Roll 4D6").is_some());
