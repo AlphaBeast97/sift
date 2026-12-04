@@ -127,9 +127,15 @@ impl SiftService {
             .collect();
 
         let mut value = serde_json::json!({"files": files});
-        let calc = crate::dice::roll(text).or_else(|| {
-            crate::calc::evaluate_with_rates(text, Duration::from_millis(25), self.currency.rates())
-        });
+        let calc = match crate::dice::roll(text) {
+            Some(roll) => Some(roll),
+            None if crate::dice::is_roll(text) => None,
+            None => crate::calc::evaluate_with_rates(
+                text,
+                Duration::from_millis(25),
+                self.currency.rates(),
+            ),
+        };
         if let Some(calc) = calc {
             value["calc"] = serde_json::json!({
                 "expression": calc.expression,
@@ -268,6 +274,11 @@ mod tests {
         );
         let total: u32 = dice["calc"]["result"].as_str().unwrap().parse().unwrap();
         assert!((4..=24).contains(&total));
+
+        let absurd = format!("roll 4d{}", "9".repeat(40));
+        let dice: serde_json::Value =
+            serde_json::from_str(&service.query(absurd, 10).unwrap()).unwrap();
+        assert!(dice.get("calc").is_none());
     }
 
     #[test]

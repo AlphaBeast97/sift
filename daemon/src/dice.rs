@@ -8,7 +8,10 @@ const MAX_DICE: u32 = 100;
 const MAX_SIDES: u32 = 1000;
 
 pub fn roll(input: &str) -> Option<CalcResult> {
-    let spec = input.trim().strip_prefix("roll ")?;
+    let (word, spec) = input.trim().split_once(' ')?;
+    if !word.eq_ignore_ascii_case("roll") {
+        return None;
+    }
     let (count, sides) = parse(spec)?;
     let mut source = File::open("/dev/urandom").ok()?;
 
@@ -28,6 +31,13 @@ pub fn roll(input: &str) -> Option<CalcResult> {
         expression,
         result: total.to_string(),
     })
+}
+
+pub fn is_roll(input: &str) -> bool {
+    input
+        .trim()
+        .split_once(' ')
+        .is_some_and(|(word, _)| word.eq_ignore_ascii_case("roll"))
 }
 
 fn parse(spec: &str) -> Option<(u32, u32)> {
@@ -81,8 +91,13 @@ mod tests {
         assert_eq!(parse("4d1001"), None);
         assert_eq!(parse("4d6x"), None);
         assert!(roll("roll d6").is_some());
+        assert!(roll("Roll 4D6").is_some());
         assert!(roll("roll").is_none());
         assert!(roll("4d6").is_none());
+        assert!(is_roll("roll 4d6"));
+        assert!(is_roll("ROLL 4d6"));
+        assert!(!is_roll("roll"));
+        assert!(!is_roll("4d6"));
     }
 
     #[test]

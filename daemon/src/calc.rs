@@ -6,6 +6,7 @@ use fend_core::{Context, Interrupt, evaluate_with_interrupt};
 use crate::currency::CurrencyRates;
 
 const MAX_INPUT: usize = 512;
+const MAX_NUMBER_DIGITS: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalcResult {
@@ -24,7 +25,7 @@ pub fn evaluate_with_rates(
     rates: Option<CurrencyRates>,
 ) -> Option<CalcResult> {
     let expression = input.trim();
-    if !looks_like_calculation(expression) {
+    if !looks_like_calculation(expression) || has_absurd_number(expression) {
         return None;
     }
 
@@ -120,6 +121,21 @@ pub fn looks_like_calculation(input: &str) -> bool {
             .any(|character| matches!(character, '+' | '-' | '*' | '/' | '^' | '%' | '(' | ')'))
 }
 
+fn has_absurd_number(input: &str) -> bool {
+    let mut digits = 0;
+    for character in input.chars() {
+        if character.is_ascii_digit() {
+            digits += 1;
+            if digits > MAX_NUMBER_DIGITS {
+                return true;
+            }
+        } else {
+            digits = 0;
+        }
+    }
+    false
+}
+
 struct Deadline {
     end: Instant,
 }
@@ -168,6 +184,12 @@ mod tests {
         assert!(evaluate("firefox", Duration::from_millis(25)).is_none());
         assert!(evaluate("1+", Duration::from_millis(25)).is_none());
         assert!(evaluate("", Duration::from_millis(25)).is_none());
+    }
+
+    #[test]
+    fn rejects_absurd_numeric_runs() {
+        let huge = "9".repeat(MAX_NUMBER_DIGITS + 1);
+        assert!(evaluate(&format!("1+{huge}"), Duration::from_millis(25)).is_none());
     }
 
     #[test]
