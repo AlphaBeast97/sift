@@ -12,6 +12,7 @@ pub struct Status {
     pub truncated: bool,
     pub watcher: String,
     pub last_reconcile: u64,
+    pub content: String,
 }
 
 pub struct StatusModel {
@@ -30,6 +31,7 @@ impl StatusModel {
                 truncated: false,
                 watcher: "ok".to_owned(),
                 last_reconcile: 0,
+                content: "off".to_owned(),
             }),
             sender,
         })
@@ -77,6 +79,7 @@ mod tests {
         assert_eq!(json["truncated"], false);
         assert_eq!(json["watcher"], "ok");
         assert_eq!(json["last_reconcile"], 0);
+        assert_eq!(json["content"], "off");
     }
 
     #[test]

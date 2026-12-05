@@ -35,11 +35,13 @@ pub fn root_strings(config: &Config) -> Vec<String> {
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)] // Wired once at startup; a struct adds no clarity.
 pub fn spawn_manager(
     config_path: PathBuf,
     config: Arc<RwLock<Config>>,
     cache_path: PathBuf,
     index: Arc<Index>,
+    content: Option<Arc<crate::content::Content>>,
     status: Arc<StatusModel>,
     commands: mpsc::UnboundedReceiver<Command>,
     scan_delay: Duration,
@@ -52,6 +54,7 @@ pub fn spawn_manager(
         config,
         cache_path,
         index,
+        content,
         status,
         scan_delay: (scan_delay != Duration::ZERO).then_some(scan_delay),
         scan_tx,
@@ -81,6 +84,7 @@ struct Manager {
     config: Arc<RwLock<Config>>,
     cache_path: PathBuf,
     index: Arc<Index>,
+    content: Option<Arc<crate::content::Content>>,
     status: Arc<StatusModel>,
     scan_delay: Option<Duration>,
     scan_tx: mpsc::UnboundedSender<ScanOutcome>,
@@ -333,7 +337,13 @@ impl Manager {
                 .update(|status| status.watcher = "partial".to_owned());
         }
 
-        if !self.index.apply_batch(&config, paths) {
+        let changed = self.index.apply_batch(&config, paths);
+        if let Some(content) = &self.content {
+            // Content changes do not change the name entry, so this must run
+            // even when the name index has nothing to update.
+            content.update(paths.to_vec());
+        }
+        if !changed {
             return;
         }
 
@@ -358,6 +368,9 @@ impl Manager {
 
     fn start_scan(&mut self) {
         let config = self.config.read().unwrap().clone();
+        if let Some(content) = &self.content {
+            content.refresh();
+        }
         let fingerprint = config.fingerprint();
         let index = self.index.clone();
         let status = self.status.clone();

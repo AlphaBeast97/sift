@@ -127,6 +127,12 @@
       <description>Convert currencies in the calculator using daily exchange rates. Sift fetches a fixed rate table at most once a day and caches it locally. Turn this off to stop conversions and network requests.</description>
     </key>
 
+    <key name="content-search" type="b">
+      <default>false</default>
+      <summary>Search inside files</summary>
+      <description>Index the text of files under the search roots so c and in: queries can find words inside documents. The index lives in the local cache, uses disk space, and is built in the background. PDF text needs pdftotext. Off by default.</description>
+    </key>
+
     <key name="fullscreen-guard" type="b">
       <default>true</default>
       <summary>Disable in fullscreen apps</summary>

@@ -72,6 +72,7 @@ pub struct SiftService {
     status: Arc<StatusModel>,
     config: Arc<RwLock<Config>>,
     currency: Arc<Currency>,
+    content: Option<Arc<crate::content::Content>>,
     commands: mpsc::UnboundedSender<Command>,
 }
 
@@ -81,6 +82,7 @@ impl SiftService {
         status: Arc<StatusModel>,
         config: Arc<RwLock<Config>>,
         currency: Arc<Currency>,
+        content: Option<Arc<crate::content::Content>>,
         commands: mpsc::UnboundedSender<Command>,
     ) -> Self {
         Self {
@@ -88,6 +90,7 @@ impl SiftService {
             status,
             config,
             currency,
+            content,
             commands,
         }
     }
@@ -109,27 +112,20 @@ impl SiftService {
 
         let content = crate::content::parse(text);
         let files: Vec<_> = if let Some(needle) = content {
-            let (roots, excludes) = {
-                let config = self.config.read().unwrap();
-                (config.roots.clone(), config.exclude_dirs.clone())
-            };
-            crate::content::search(
-                &roots,
-                &excludes,
-                self.index.as_ref(),
-                needle,
-                limit as usize,
-            )
-            .into_iter()
-            .map(|hit| {
-                serde_json::json!({
-                    "path": hit.path.to_string_lossy(),
-                    "name": hit.name,
-                    "kind": "file",
-                    "snippet": hit.snippet,
+            self.content
+                .as_ref()
+                .map(|content| content.search(needle, limit as usize, self.index.as_ref()))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|hit| {
+                    serde_json::json!({
+                        "path": hit.path.to_string_lossy(),
+                        "name": hit.name,
+                        "kind": "file",
+                        "snippet": hit.snippet,
+                    })
                 })
-            })
-            .collect()
+                .collect()
         } else {
             let matches = {
                 let state = self.index.read();
@@ -187,11 +183,20 @@ impl SiftService {
     }
 
     fn reindex(&self) {
+        if let Some(content) = &self.content {
+            content.refresh();
+        }
         let _ = self.commands.send(Command::Reindex);
     }
 
     fn set_currency_enabled(&self, enabled: bool) {
         self.currency.set_enabled(enabled);
+    }
+
+    fn set_content_enabled(&self, enabled: bool) {
+        if let Some(content) = &self.content {
+            content.set_enabled(enabled);
+        }
     }
 
     fn ensure_fresh(&self) {
@@ -266,7 +271,7 @@ mod tests {
         let currency = Arc::new(Currency::new(std::path::PathBuf::from(
             "/nonexistent/sift/rates.json",
         )));
-        let service = SiftService::new(index, status, config, currency, commands);
+        let service = SiftService::new(index, status, config, currency, None, commands);
 
         let files: serde_json::Value =
             serde_json::from_str(&service.query("report".to_owned(), 10).unwrap()).unwrap();
@@ -328,7 +333,7 @@ mod tests {
         )));
         let currency = Arc::new(Currency::new(path));
         let (commands, _receiver) = mpsc::unbounded_channel();
-        let service = SiftService::new(index, status, config, currency, commands);
+        let service = SiftService::new(index, status, config, currency, None, commands);
 
         service.set_currency_enabled(true);
         let calc: serde_json::Value =
@@ -347,7 +352,7 @@ mod tests {
         let currency = Arc::new(Currency::new(std::path::PathBuf::from(
             "/nonexistent/sift/rates.json",
         )));
-        let service = SiftService::new(index, status, config, currency, commands);
+        let service = SiftService::new(index, status, config, currency, None, commands);
 
         let config: serde_json::Value = serde_json::from_str(&service.config_json()).unwrap();
         assert_eq!(config["roots"][0], "/home/alice");

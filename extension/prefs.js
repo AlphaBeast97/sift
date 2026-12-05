@@ -21,7 +21,8 @@ const SETTINGS_KEYS = [
     'glass-style', 'glass-radius', 'glass-blur', 'animations', 'app-order',
     'app-grid-layout', 'app-grid-hint-seen', 'grid-icon-size', 'max-results',
     'search-height', 'web-search', 'web-search-engine', 'web-browser',
-    'settings-search', 'currency-search', 'fullscreen-guard', 'grid-labels',
+    'settings-search', 'currency-search', 'content-search',
+    'fullscreen-guard', 'grid-labels',
     'disable-overview',
     'update-check',
     'sift-search-shortcut', 'sift-apps-shortcut',
@@ -708,6 +709,13 @@ export default class SiftPreferences extends ExtensionPreferences {
         settings.bind('currency-search', currencyRow, 'active',
             Gio.SettingsBindFlags.DEFAULT);
         resultsGroup.add(currencyRow);
+        const contentRow = new Adw.SwitchRow({
+            title: 'Search inside files',
+            subtitle: 'Index text, PDF and Office documents in the background. Uses disk space; the first build can take a minute.',
+        });
+        settings.bind('content-search', contentRow, 'active',
+            Gio.SettingsBindFlags.DEFAULT);
+        resultsGroup.add(contentRow);
         behavior.add(resultsGroup);
 
         const webGroup = new Adw.PreferencesGroup({

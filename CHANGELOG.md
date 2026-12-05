@@ -11,9 +11,11 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ### Added
 
-- Content search: type `c TODO` or `in:TODO` to scan indexed files for text and
-  show the matching line. Scans stop after one second, skip files over 1 MB,
-  and return up to 50 matches.
+- Content search: turn on **Search inside files** under Search → Results to
+  index text, PDF, and modern Word, LibreOffice, PowerPoint and Excel
+  documents in the background, then type `c TODO` or `in:TODO` to see ranked
+  matches with a snippet. The index lives in the local cache and updates as
+  files change.
 
 ## [1.3.1] - 2026-12-05
 

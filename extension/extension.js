@@ -31,11 +31,16 @@ export default class SiftExtension extends Extension {
         this._daemon = new Daemon({
             version: this.metadata['version-name'],
             currencyEnabled: this._settings.get_boolean('currency-search'),
+            contentEnabled: this._settings.get_boolean('content-search'),
             onChanged: () => this._overlay?.onDaemonChanged(),
         });
         this._currencyId = this._settings.connect('changed::currency-search', () => {
             this._daemon?.setCurrencyEnabled(
                 this._settings.get_boolean('currency-search'));
+        });
+        this._contentId = this._settings.connect('changed::content-search', () => {
+            this._daemon?.setContentEnabled(
+                this._settings.get_boolean('content-search'));
         });
         this._overlay = new SiftOverlay({
             settings: this._settings,
@@ -56,6 +61,10 @@ export default class SiftExtension extends Extension {
         if (this._currencyId) {
             this._settings?.disconnect(this._currencyId);
             this._currencyId = 0;
+        }
+        if (this._contentId) {
+            this._settings?.disconnect(this._contentId);
+            this._contentId = 0;
         }
         this._blocker?.destroy();
         this._blocker = null;

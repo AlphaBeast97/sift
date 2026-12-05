@@ -24,6 +24,9 @@ const INTERFACE_XML = `
     <method name="SetCurrencyEnabled">
       <arg type="b" direction="in"/>
     </method>
+    <method name="SetContentEnabled">
+      <arg type="b" direction="in"/>
+    </method>
     <method name="Quit"/>
     <property name="Status" type="s" access="read"/>
     <property name="Config" type="s" access="read"/>
@@ -34,9 +37,11 @@ const INTERFACE_XML = `
 </node>`;
 
 export class Daemon {
-    constructor({version = null, currencyEnabled = false, onChanged = null} = {}) {
+    constructor({version = null, currencyEnabled = false, contentEnabled = false,
+        onChanged = null} = {}) {
         this._version = version;
         this._currencyEnabled = currencyEnabled;
+        this._contentEnabled = contentEnabled;
         this._onChanged = onChanged;
         this._proxy = null;
         this._cancellable = null;
@@ -96,6 +101,7 @@ export class Daemon {
                 this._readStatus();
                 this._pingForVersion();
                 this._syncCurrency();
+                this._syncContent();
                 this._changed();
             });
     }
@@ -151,12 +157,25 @@ export class Daemon {
         this._syncCurrency();
     }
 
+    setContentEnabled(enabled) {
+        this._contentEnabled = enabled;
+        this._syncContent();
+    }
+
     _syncCurrency() {
         if (!this.available)
             return;
 
         this._call('SetCurrencyEnabled',
             new GLib.Variant('(b)', [this._currencyEnabled])).catch(() => {});
+    }
+
+    _syncContent() {
+        if (!this.available)
+            return;
+
+        this._call('SetContentEnabled',
+            new GLib.Variant('(b)', [this._contentEnabled])).catch(() => {});
     }
 
     _fire(method) {
@@ -208,6 +227,7 @@ export class Daemon {
         this._retryAt = 0;
         this._readStatus();
         this._syncCurrency();
+        this._syncContent();
         this._changed();
     }
 
