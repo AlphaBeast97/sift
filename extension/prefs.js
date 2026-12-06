@@ -305,6 +305,15 @@ const ORDER_MODES = [
     ['custom', 'Custom'],
 ];
 
+const CONTENT_BUDGETS = [
+    ['light', 'Light',
+        'Up to 64 MB of text or 25,000 files. ~80–120 MB on disk; cached index pages are reclaimable. ~2 MB metadata stays in memory.'],
+    ['balanced', 'Balanced',
+        'Up to 256 MB of text or 100,000 files. ~300–450 MB on disk; cached index pages are reclaimable. ~9 MB metadata stays in memory.'],
+    ['deep', 'Deep',
+        'Up to 1 GB of text or 250,000 files. ~1.2–1.8 GB on disk; cached index pages are reclaimable. ~22 MB metadata stays in memory.'],
+];
+
 function addOrderRow(group, settings) {
     const row = new Adw.ComboRow({
         title: 'Order apps',
@@ -482,6 +491,9 @@ function readDaemonConfig() {
     return {
         roots: Array.isArray(parsed.roots) ? parsed.roots : [],
         ignores: Array.isArray(parsed.exclude_dirs) ? parsed.exclude_dirs : [],
+        fileIgnores: Array.isArray(parsed.exclude_files) ? parsed.exclude_files : [],
+        contentBudget: typeof parsed.content_budget === 'string'
+            ? parsed.content_budget : 'balanced',
         maxEntries: Number.isInteger(parsed.max_entries) ? parsed.max_entries : 250000,
     };
 }
@@ -495,6 +507,8 @@ function tomlString(value) {
 function writeDaemonConfig(config) {
     const text = `roots = [${config.roots.map(tomlString).join(', ')}]\n` +
         `exclude_dirs = [${config.ignores.map(tomlString).join(', ')}]\n` +
+        `exclude_files = [${config.fileIgnores.map(tomlString).join(', ')}]\n` +
+        `content_budget = ${tomlString(config.contentBudget)}\n` +
         `max_entries = ${Math.max(0, Math.round(config.maxEntries))}\n`;
     const path = daemonConfigPath();
     const file = Gio.File.new_for_path(path);
@@ -841,7 +855,7 @@ export default class SiftPreferences extends ExtensionPreferences {
         behavior.add(shortcutGroup);
 
         window.add(behavior);
-        window.add(this._filesPage(window));
+        window.add(this._filesPage(window, settings));
         window.add(this._howToPage(settings));
         window.add(this._aboutPage(window, settings));
     }
@@ -980,7 +994,7 @@ export default class SiftPreferences extends ExtensionPreferences {
         return page;
     }
 
-    _filesPage(window) {
+    _filesPage(window, settings) {
         const page = new Adw.PreferencesPage({
             title: 'Files',
             icon_name: 'folder-symbolic',
@@ -1064,6 +1078,56 @@ export default class SiftPreferences extends ExtensionPreferences {
         });
         syncIgnores();
         page.add(ignoreGroup);
+
+        const contentGroup = new Adw.PreferencesGroup({
+            title: 'Content search',
+            description: 'Applies when Search inside files is on. File names stay searchable.',
+        });
+        const fileIgnoreRow = new Adw.EntryRow({
+            title: 'Ignore file types',
+            text: config.fileIgnores.join(', '),
+        });
+        fileIgnoreRow.connect('changed', () => {
+            config.fileIgnores = fileIgnoreRow.text.split(',')
+                .map(value => value.trim())
+                .filter(Boolean);
+            save();
+        });
+        contentGroup.add(fileIgnoreRow);
+        contentGroup.add(valueRow('Patterns',
+            'Comma-separated names or globs such as *.bak or package-lock.json. Built-in junk, lockfile and secret patterns always apply.'));
+
+        const budgetRow = new Adw.ComboRow({
+            title: 'Index size',
+            model: new Gtk.StringList({
+                strings: CONTENT_BUDGETS.map(([, label]) => label),
+            }),
+        });
+        const syncBudget = () => {
+            const index = CONTENT_BUDGETS.findIndex(([value]) =>
+                value === config.contentBudget);
+            budgetRow.selected = Math.max(0, index);
+            budgetRow.subtitle = CONTENT_BUDGETS[budgetRow.selected][2];
+        };
+        budgetRow.connect('notify::selected', () => {
+            const mode = CONTENT_BUDGETS[budgetRow.selected]?.[0];
+            if (!mode || mode === config.contentBudget)
+                return;
+            const previous = CONTENT_BUDGETS.findIndex(([value]) =>
+                value === config.contentBudget);
+            config.contentBudget = mode;
+            budgetRow.subtitle = CONTENT_BUDGETS[budgetRow.selected][2];
+            if (budgetRow.selected < previous) {
+                window.add_toast(new Adw.Toast({
+                    title: 'Lower limits apply to new files; clear the content index to reclaim space.',
+                }));
+            }
+            save();
+        });
+        syncBudget();
+        settings.bind('content-search', budgetRow, 'sensitive', Gio.SettingsBindFlags.GET);
+        contentGroup.add(budgetRow);
+        page.add(contentGroup);
 
         const limitsGroup = new Adw.PreferencesGroup({title: 'Limits'});
         const maxRow = new Adw.SpinRow({

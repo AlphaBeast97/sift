@@ -234,6 +234,8 @@ impl SiftService {
                 .map(|root| root.to_string_lossy().into_owned())
                 .collect::<Vec<_>>(),
             "exclude_dirs": &config.exclude_dirs,
+            "exclude_files": &config.exclude_files,
+            "content_budget": config.content_budget.as_str(),
             "max_entries": config.max_entries,
         })
         .to_string()
@@ -370,5 +372,7 @@ mod tests {
                 .any(|value| value == "go/pkg/mod")
         );
         assert_eq!(config["max_entries"], 250_000);
+        assert_eq!(config["content_budget"], "balanced");
+        assert_eq!(config["exclude_files"].as_array().unwrap().len(), 0);
     }
 }

@@ -119,7 +119,7 @@ pub fn add_tree(watcher: &mut RecommendedWatcher, config: &Config, path: &Path) 
         return (0, 0);
     }
 
-    let mut builder = index::walk_builder(config, root, path);
+    let mut builder = index::walk_builder(config, root, path, false);
     builder.threads(1);
 
     let mut watched = 0;

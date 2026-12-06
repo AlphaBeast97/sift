@@ -201,9 +201,29 @@ fn lower_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+// Content search skips generated trees that the name index still needs.
+const CONTENT_SKIP_DIRS: &[&str] = &["build", "dist", "out", "coverage"];
+
+pub(crate) fn content_skip_path(root: &Path, path: &Path) -> bool {
+    let Ok(relative) = path.strip_prefix(root) else {
+        return false;
+    };
+    relative.components().any(|component| {
+        component
+            .as_os_str()
+            .to_str()
+            .is_some_and(|name| CONTENT_SKIP_DIRS.contains(&name))
+    })
+}
+
 /// The shared walker settings: skip hidden and excluded folders, symlinks, and
-/// other filesystems. Callers only tune the thread count.
-pub(crate) fn walk_builder(config: &Config, root: &Path, path: &Path) -> WalkBuilder {
+/// other filesystems. Callers tune the thread count and content-only pruning.
+pub(crate) fn walk_builder(
+    config: &Config,
+    root: &Path,
+    path: &Path,
+    content: bool,
+) -> WalkBuilder {
     let filter_config = config.clone();
     let filter_root = root.to_path_buf();
     let mut builder = WalkBuilder::new(path);
@@ -222,6 +242,9 @@ pub(crate) fn walk_builder(config: &Config, root: &Path, path: &Path) -> WalkBui
         }
         if !entry.file_type().is_some_and(|kind| kind.is_dir()) {
             return true;
+        }
+        if content && content_skip_path(&filter_root, entry.path()) {
+            return false;
         }
         is_indexable(&filter_config, &filter_root, entry.path(), true)
     });
@@ -309,7 +332,7 @@ fn insert_entry(state: &mut IndexState, entry: Entry, cap: usize) -> bool {
 }
 
 fn walk_subtree(config: &Config, root: &Path, path: &Path, limit: usize) -> Vec<Entry> {
-    let builder = walk_builder(config, root, path);
+    let builder = walk_builder(config, root, path, false);
 
     let mut entries = Vec::new();
     for result in builder.build() {
@@ -353,7 +376,7 @@ pub fn scan(config: &Config, cancel: &AtomicBool, progress: &AtomicUsize) -> Sca
         }
 
         let root = config_root.clone();
-        let mut builder = walk_builder(config, &root, &root);
+        let mut builder = walk_builder(config, &root, &root, false);
         builder.threads(4);
 
         builder.build_parallel().run(|| {
@@ -554,6 +577,28 @@ mod tests {
             root,
             Path::new("/home/alice/work/go/pkg/mod/cache.txt"),
             false
+        ));
+    }
+
+    #[test]
+    fn content_skips_generated_folders_only() {
+        let root = Path::new("/home/alice");
+        assert!(content_skip_path(
+            root,
+            Path::new("/home/alice/project/dist/app.js")
+        ));
+        assert!(content_skip_path(
+            root,
+            Path::new("/home/alice/project/build")
+        ));
+        assert!(!content_skip_path(
+            root,
+            Path::new("/home/alice/project/src/app.js")
+        ));
+        // A root that happens to be named build is still walked.
+        assert!(!content_skip_path(
+            Path::new("/home/alice/build"),
+            Path::new("/home/alice/build/app.js")
         ));
     }
 

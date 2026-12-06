@@ -8,6 +8,7 @@ license = "GPL-3.0-or-later"
 [dependencies]
 emojis = "0.9.1"
 fend-core = "1.5.9"
+globset = "0.4"
 ignore = "0.4.34"
 nucleo-matcher = "0.3.1"
 notify = "8.2.2"

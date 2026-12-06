@@ -9,6 +9,43 @@ const DEFAULT_MAX_ENTRIES: usize = 250_000;
 // A query scans the whole index; without a ceiling a hand-edited config can
 // make every keystroke take seconds.
 const MAX_ENTRIES: usize = 1_000_000;
+const MAX_EXCLUDE_FILES: usize = 200;
+const MAX_PATTERN_LEN: usize = 256;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ContentBudget {
+    Light,
+    #[default]
+    Balanced,
+    Deep,
+}
+
+impl ContentBudget {
+    pub fn parse(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "light" => Self::Light,
+            "deep" => Self::Deep,
+            _ => Self::Balanced,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Balanced => "balanced",
+            Self::Deep => "deep",
+        }
+    }
+
+    // (extracted text bytes, indexed files)
+    pub fn limits(self) -> (u64, usize) {
+        match self {
+            Self::Light => (64_000_000, 25_000),
+            Self::Balanced => (256_000_000, 100_000),
+            Self::Deep => (1_000_000_000, 250_000),
+        }
+    }
+}
 
 const DEFAULT_EXCLUDES: &[&str] = &[
     // Build and dependency folders that are usually huge and never searched.
@@ -45,6 +82,8 @@ const DEFAULT_EXCLUDES: &[&str] = &[
 pub struct Config {
     pub roots: Vec<PathBuf>,
     pub exclude_dirs: Vec<String>,
+    pub exclude_files: Vec<String>,
+    pub content_budget: ContentBudget,
     pub max_entries: usize,
 }
 
@@ -82,6 +121,8 @@ impl From<toml::de::Error> for ConfigError {
 struct RawConfig {
     roots: Option<Vec<PathBuf>>,
     exclude_dirs: Option<Vec<String>>,
+    exclude_files: Option<Vec<String>>,
+    content_budget: Option<String>,
     max_entries: Option<usize>,
 }
 
@@ -92,6 +133,8 @@ pub fn default_config(home: &Path) -> Config {
             .iter()
             .map(|name| (*name).to_owned())
             .collect(),
+        exclude_files: Vec::new(),
+        content_budget: ContentBudget::default(),
         max_entries: DEFAULT_MAX_ENTRIES,
     }
 }
@@ -122,6 +165,19 @@ impl Config {
                 .into_iter()
                 .map(|pattern| expand_exclude(&pattern, home))
                 .collect(),
+            exclude_files: raw
+                .exclude_files
+                .unwrap_or_default()
+                .into_iter()
+                .map(|pattern| pattern.trim().to_owned())
+                .filter(|pattern| !pattern.is_empty() && pattern.len() <= MAX_PATTERN_LEN)
+                .take(MAX_EXCLUDE_FILES)
+                .collect(),
+            content_budget: raw
+                .content_budget
+                .as_deref()
+                .map(ContentBudget::parse)
+                .unwrap_or_default(),
             max_entries: raw
                 .max_entries
                 .unwrap_or(DEFAULT_MAX_ENTRIES)
@@ -210,6 +266,8 @@ mod tests {
         let config = default_config(Path::new("/home/alice"));
         assert_eq!(config.roots, vec![PathBuf::from("/home/alice")]);
         assert_eq!(config.max_entries, 250_000);
+        assert!(config.exclude_files.is_empty());
+        assert_eq!(config.content_budget, ContentBudget::Balanced);
         for exclude in [
             ".cache",
             ".local/share/Trash",
@@ -285,6 +343,23 @@ mod tests {
     }
 
     #[test]
+    fn content_filters_and_budget_are_parsed() {
+        let config = Config::load_str(
+            "exclude_files = [\" *.min.js \", \"\", \"package-lock.json\"]\ncontent_budget = \"deep\"\n",
+            Path::new("/home/alice"),
+        )
+        .unwrap();
+        assert_eq!(
+            config.exclude_files,
+            vec!["*.min.js".to_owned(), "package-lock.json".to_owned()]
+        );
+        assert_eq!(config.content_budget, ContentBudget::Deep);
+        assert_eq!(ContentBudget::parse("LIGHT"), ContentBudget::Light);
+        assert_eq!(ContentBudget::parse("unknown"), ContentBudget::Balanced);
+        assert_eq!(ContentBudget::Balanced.limits(), (256_000_000, 100_000));
+    }
+
+    #[test]
     fn fingerprint_changes_with_roots_and_excludes() {
         let config = default_config(Path::new("/home/alice"));
         let mut changed = config.clone();
@@ -294,5 +369,14 @@ mod tests {
         let mut changed = config.clone();
         changed.exclude_dirs.push("build".to_owned());
         assert_ne!(config.fingerprint(), changed.fingerprint());
+    }
+
+    #[test]
+    fn content_only_settings_do_not_invalidate_the_name_cache() {
+        let config = default_config(Path::new("/home/alice"));
+        let mut changed = config.clone();
+        changed.exclude_files.push("*.min.js".to_owned());
+        changed.content_budget = ContentBudget::Deep;
+        assert_eq!(config.fingerprint(), changed.fingerprint());
     }
 }

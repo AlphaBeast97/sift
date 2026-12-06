@@ -13,6 +13,11 @@ pub struct Status {
     pub watcher: String,
     pub last_reconcile: u64,
     pub content: String,
+    pub content_bytes: u64,
+    pub content_files: usize,
+    pub content_limit_bytes: u64,
+    pub content_limit_files: usize,
+    pub content_truncated: bool,
 }
 
 pub struct StatusModel {
@@ -32,6 +37,11 @@ impl StatusModel {
                 watcher: "ok".to_owned(),
                 last_reconcile: 0,
                 content: "off".to_owned(),
+                content_bytes: 0,
+                content_files: 0,
+                content_limit_bytes: 0,
+                content_limit_files: 0,
+                content_truncated: false,
             }),
             sender,
         })
@@ -80,6 +90,11 @@ mod tests {
         assert_eq!(json["watcher"], "ok");
         assert_eq!(json["last_reconcile"], 0);
         assert_eq!(json["content"], "off");
+        assert_eq!(json["content_bytes"], 0);
+        assert_eq!(json["content_files"], 0);
+        assert_eq!(json["content_limit_bytes"], 0);
+        assert_eq!(json["content_limit_files"], 0);
+        assert_eq!(json["content_truncated"], false);
     }
 
     #[test]

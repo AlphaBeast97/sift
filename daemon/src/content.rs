@@ -8,8 +8,9 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, OnceLock, RwLock};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use tantivy::collector::TopDocs;
 use tantivy::indexer::IndexWriterOptions;
 use tantivy::query::{BooleanQuery, Query, RegexQuery, TermQuery};
@@ -25,25 +26,52 @@ use crate::status::StatusModel;
 const INDEX_DIR: &str = "content-v1";
 const META_FILE: &str = "sift-meta.bin";
 const META_MAGIC: &[u8; 8] = b"SIFTCNT1";
-const META_VERSION: u32 = 1;
+const META_VERSION: u32 = 2;
 const MAX_META_PATH: u32 = 4096;
 const MAX_META_ENTRIES: u64 = 1_000_000;
 const MIN_NEEDLE_CHARS: usize = 3;
 const MAX_SOURCE_BYTES: u64 = 20_000_000;
-const MAX_TEXT_BYTES: usize = 8_000_000;
+const MAX_TEXT_BYTES: usize = 2_000_000;
 const SNIFF_BYTES: usize = 8192;
 const WRITER_MEMORY_BYTES: usize = 32_000_000;
 const READER_CACHE_BLOCKS: usize = 8;
 const COMMIT_EVERY: usize = 1000;
 const SNIPPET_BEFORE: usize = 40;
 const SNIPPET_AFTER: usize = 80;
+const PDF_TIMEOUT: Duration = Duration::from_secs(30);
 // Reading a large media file just to discover it is not UTF-8 is the most
 // expensive part of the first build.
 const BINARY_EXTENSIONS: &[&str] = &[
-    "7z", "a", "appimage", "avi", "bin", "bmp", "bz2", "class", "db", "dll", "dmg", "doc", "exe",
-    "flac", "gif", "gz", "ico", "iso", "jar", "jpeg", "jpg", "m4a", "mkv", "mov", "mp3", "mp4",
-    "o", "ogg", "otf", "pcap", "png", "pth", "pyc", "rar", "so", "sqlite", "sqlite3", "tar", "tif",
-    "tiff", "ttf", "vmdk", "wav", "webm", "webp", "woff", "woff2", "xz", "zip",
+    "7z", "a", "appimage", "avi", "bin", "bmp", "bz2", "class", "db", "dll", "dmg", "doc", "epub",
+    "exe", "flac", "gif", "gz", "ico", "iso", "jar", "jpeg", "jpg", "lz4", "m4a", "mdb", "mkv",
+    "mov", "mp3", "mp4", "o", "ogg", "otf", "pcap", "png", "pth", "pyc", "qcow2", "rar", "so",
+    "sqlite", "sqlite3", "tar", "tif", "tiff", "ttf", "vdi", "vhd", "vhdx", "vmdk", "wav", "webm",
+    "webp", "woff", "woff2", "xz", "zip", "zst",
+];
+// Generated or secret files stay in name search; only their contents are
+// skipped. The list is intentionally small: users add their own in Preferences.
+const DEFAULT_EXCLUDE_FILES: &[&str] = &[
+    "*.min.js",
+    "*.min.css",
+    "*.map",
+    "*.tmp",
+    "*.swp",
+    "*.bak",
+    "*~",
+    "*.part",
+    "*.crdownload",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "*.kdbx",
+    "id_rsa*",
+    "id_dsa*",
+    "id_ecdsa*",
+    "id_ed25519*",
 ];
 
 pub struct Hit {
@@ -72,6 +100,7 @@ struct Fields {
 struct MetaEntry {
     mtime: u64,
     size: u64,
+    text_bytes: u64,
 }
 
 enum Job {
@@ -128,13 +157,22 @@ impl Content {
         // on disk, so the next full refresh starts it over.
         let meta = load_meta(&directory);
         let reset = meta.is_none() && reader.searcher().num_docs() > 0;
+        let meta = meta.unwrap_or_default();
+        let content_bytes = meta.values().map(|entry| entry.text_bytes).sum();
+        let content_files = meta
+            .values()
+            .filter(|entry| entry.text_bytes > 0)
+            .count();
         let enabled = Arc::new(AtomicBool::new(false));
         let (jobs, receiver) = mpsc::channel();
         let worker = Worker {
             index: index.clone(),
             reader: reader.clone(),
             fields,
-            meta: meta.unwrap_or_default(),
+            meta,
+            content_bytes,
+            content_files,
+            truncated: false,
             directory,
             config,
             status: Arc::clone(&status),
@@ -279,6 +317,9 @@ struct Worker {
     reader: IndexReader,
     fields: Fields,
     meta: HashMap<PathBuf, MetaEntry>,
+    content_bytes: u64,
+    content_files: usize,
+    truncated: bool,
     directory: PathBuf,
     config: Arc<RwLock<Config>>,
     status: Arc<StatusModel>,
@@ -321,6 +362,8 @@ impl Worker {
         }
         self.status
             .update(|status| status.content = "indexing".to_owned());
+        self.truncated = false;
+        self.recount();
 
         if self.reset {
             let cleared = self
@@ -331,6 +374,8 @@ impl Worker {
                 return;
             }
             self.meta.clear();
+            self.content_bytes = 0;
+            self.content_files = 0;
             if !self.commit() {
                 self.fail();
                 return;
@@ -339,12 +384,16 @@ impl Worker {
         }
 
         let config = self.config.read().unwrap().clone();
+        let filter = file_filter(&config);
+        let (max_text, max_files) = config.content_budget.limits();
+        let mut budget_full =
+            !has_room(self.content_bytes, self.content_files, max_text, max_files, 0);
         let mut seen = HashSet::new();
         let mut work = 0usize;
         let mut removed = 0usize;
 
         for root in &config.roots {
-            let mut builder = index::walk_builder(&config, root, root);
+            let mut builder = index::walk_builder(&config, root, root, true);
             builder.threads(2);
             for entry in builder.build().flatten() {
                 if !self.enabled.load(Ordering::SeqCst) {
@@ -357,6 +406,9 @@ impl Worker {
                     continue;
                 }
                 let path = entry.path();
+                if excluded_file(&filter, path) || index::content_skip_path(root, path) {
+                    continue;
+                }
                 let Ok(metadata) = entry.metadata() else {
                     continue;
                 };
@@ -364,8 +416,25 @@ impl Worker {
                 if self.is_current(path, &metadata) {
                     continue;
                 }
-                if self.index_file(path, &metadata) {
+                let known = self.meta.contains_key(path);
+                if !known && budget_full {
+                    self.truncated = true;
+                    continue;
+                }
+                if self.index_file(path, &metadata, (max_text, max_files)) {
                     work += 1;
+                }
+                if self.truncated
+                    || (!known
+                        && !has_room(
+                            self.content_bytes,
+                            self.content_files,
+                            max_text,
+                            max_files,
+                            0,
+                        ))
+                {
+                    budget_full = true;
                 }
                 if work > 0 && work.is_multiple_of(COMMIT_EVERY) && !self.commit() {
                     self.fail();
@@ -401,6 +470,8 @@ impl Worker {
             return;
         }
         let config = self.config.read().unwrap().clone();
+        let filter = file_filter(&config);
+        let (max_text, max_files) = config.content_budget.limits();
         let mut work = 0usize;
 
         for path in paths {
@@ -431,7 +502,10 @@ impl Worker {
                 }
 
                 let mut seen = HashSet::new();
-                for entry in index::walk_builder(&config, root, &path).build().flatten() {
+                for entry in index::walk_builder(&config, root, &path, true)
+                    .build()
+                    .flatten()
+                {
                     if !self.enabled.load(Ordering::SeqCst) {
                         self.persist(work);
                         return;
@@ -440,6 +514,9 @@ impl Worker {
                         continue;
                     }
                     let child = entry.path();
+                    if excluded_file(&filter, child) || index::content_skip_path(root, child) {
+                        continue;
+                    }
                     let Ok(child_metadata) = entry.metadata() else {
                         continue;
                     };
@@ -447,7 +524,20 @@ impl Worker {
                     if self.is_current(child, &child_metadata) {
                         continue;
                     }
-                    if self.index_file(child, &child_metadata) {
+                    let known = self.meta.contains_key(child);
+                    if !known
+                        && !has_room(
+                            self.content_bytes,
+                            self.content_files,
+                            max_text,
+                            max_files,
+                            0,
+                        )
+                    {
+                        self.truncated = true;
+                        continue;
+                    }
+                    if self.index_file(child, &child_metadata, (max_text, max_files)) {
                         work += 1;
                     }
                 }
@@ -476,14 +566,35 @@ impl Worker {
                     }
                     continue;
                 }
-                if !self.is_current(&path, &metadata) && self.index_file(&path, &metadata) {
+                if excluded_file(&filter, &path) || index::content_skip_path(root, &path) {
+                    if self.remove_path(&path) {
+                        work += 1;
+                    }
+                    continue;
+                }
+                let known = self.meta.contains_key(&path);
+                if !known
+                    && !has_room(
+                        self.content_bytes,
+                        self.content_files,
+                        max_text,
+                        max_files,
+                        0,
+                    )
+                {
+                    self.truncated = true;
+                    continue;
+                }
+                if !self.is_current(&path, &metadata)
+                    && self.index_file(&path, &metadata, (max_text, max_files))
+                {
                     work += 1;
                 }
             }
         }
 
-        if work > 0 {
-            self.persist(work);
+        if work > 0 && self.persist(work) {
+            self.publish();
         }
     }
 
@@ -493,11 +604,35 @@ impl Worker {
         })
     }
 
-    fn index_file(&mut self, path: &Path, metadata: &fs::Metadata) -> bool {
+    fn index_file(
+        &mut self,
+        path: &Path,
+        metadata: &fs::Metadata,
+        limits: (u64, usize),
+    ) -> bool {
         // Without the extractor a PDF must stay pending so installing
         // pdftotext later picks it up on the next refresh.
         if is_pdf(path) && !pdftotext_available() {
             return self.remove_path(path);
+        }
+
+        let (max_text, max_files) = limits;
+        let known = self.meta.contains_key(path);
+        let text = extract(path, metadata.len());
+        let text_bytes = text.as_ref().map_or(0, |text| text.len() as u64);
+        // Existing files are always updated; only new ones can be turned away.
+        if !known
+            && text_bytes > 0
+            && !has_room(
+                self.content_bytes,
+                self.content_files,
+                max_text,
+                max_files,
+                text_bytes,
+            )
+        {
+            self.truncated = true;
+            return false;
         }
 
         let fields = self.fields;
@@ -505,7 +640,7 @@ impl Worker {
             return false;
         };
         writer.delete_term(path_term(fields, path));
-        if let Some(text) = extract(path) {
+        if let Some(text) = text {
             let name = path
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
@@ -521,19 +656,34 @@ impl Worker {
                 return false;
             }
         }
-        self.meta.insert(
+        let previous = self.meta.insert(
             path.to_path_buf(),
             MetaEntry {
                 mtime: modified_nanos(metadata),
                 size: metadata.len(),
+                text_bytes,
             },
         );
+        if let Some(previous) = previous {
+            self.content_bytes = self.content_bytes.saturating_sub(previous.text_bytes);
+            if previous.text_bytes > 0 {
+                self.content_files = self.content_files.saturating_sub(1);
+            }
+        }
+        self.content_bytes += text_bytes;
+        if text_bytes > 0 {
+            self.content_files += 1;
+        }
         true
     }
 
     fn remove_path(&mut self, path: &Path) -> bool {
-        if self.meta.remove(path).is_none() {
+        let Some(entry) = self.meta.remove(path) else {
             return false;
+        };
+        self.content_bytes = self.content_bytes.saturating_sub(entry.text_bytes);
+        if entry.text_bytes > 0 {
+            self.content_files = self.content_files.saturating_sub(1);
         }
         let fields = self.fields;
         if let Some(writer) = self.writer() {
@@ -597,6 +747,9 @@ impl Worker {
         self.writer = None;
         let _ = self.reader.reload();
         self.meta.clear();
+        self.content_bytes = 0;
+        self.content_files = 0;
+        self.truncated = false;
         self.save_meta();
         self.status
             .update(|status| status.content = "off".to_owned());
@@ -676,8 +829,29 @@ impl Worker {
         } else {
             "off"
         };
+        self.publish();
         self.status
             .update(|status| status.content = state.to_owned());
+    }
+
+    fn publish(&self) {
+        let (max_text, max_files) = self.config.read().unwrap().content_budget.limits();
+        self.status.update(|status| {
+            status.content_bytes = self.content_bytes;
+            status.content_files = self.content_files;
+            status.content_limit_bytes = max_text;
+            status.content_limit_files = max_files;
+            status.content_truncated = self.truncated;
+        });
+    }
+
+    fn recount(&mut self) {
+        self.content_bytes = self.meta.values().map(|entry| entry.text_bytes).sum();
+        self.content_files = self
+            .meta
+            .values()
+            .filter(|entry| entry.text_bytes > 0)
+            .count();
     }
 
     fn fail(&self) {
@@ -850,7 +1024,42 @@ fn pdftotext_available() -> bool {
     })
 }
 
-fn extract(path: &Path) -> Option<String> {
+fn has_room(
+    content_bytes: u64,
+    content_files: usize,
+    max_text: u64,
+    max_files: usize,
+    add_bytes: u64,
+) -> bool {
+    content_files < max_files
+        && content_bytes < max_text
+        && content_bytes.saturating_add(add_bytes) <= max_text
+}
+
+fn file_filter(config: &Config) -> GlobSet {
+    let mut builder = GlobSetBuilder::new();
+    for pattern in DEFAULT_EXCLUDE_FILES
+        .iter()
+        .copied()
+        .chain(config.exclude_files.iter().map(String::as_str))
+    {
+        if let Ok(glob) = GlobBuilder::new(pattern).case_insensitive(true).build() {
+            builder.add(glob);
+        }
+    }
+    builder.build().unwrap_or_else(|_| GlobSet::empty())
+}
+
+fn excluded_file(filter: &GlobSet, path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| filter.is_match(name))
+}
+
+fn extract(path: &Path, source_len: u64) -> Option<String> {
+    if source_len > MAX_SOURCE_BYTES {
+        return None;
+    }
     let extension = extension(path);
     let text = match extension.as_str() {
         "pdf" => pdf_text(path)?,
@@ -858,23 +1067,19 @@ fn extract(path: &Path) -> Option<String> {
         "odt" => archive_text(path, "content.xml", &["/text:p", "/text:h"])?,
         "pptx" => pptx_text(path)?,
         "xlsx" => archive_text(path, "xl/sharedStrings.xml", &["/t"])?,
-        _ => read_text(path)?,
+        _ => read_text(path, source_len)?,
     };
     let text = truncate(text.trim());
     (!text.is_empty()).then_some(text)
 }
 
-fn read_text(path: &Path) -> Option<String> {
+fn read_text(path: &Path, source_len: u64) -> Option<String> {
     if BINARY_EXTENSIONS.contains(&extension(path).as_str()) {
-        return None;
-    }
-    let metadata = fs::metadata(path).ok()?;
-    if metadata.len() > MAX_SOURCE_BYTES {
         return None;
     }
 
     let mut file = File::open(path).ok()?;
-    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    let mut bytes = Vec::with_capacity(source_len.min(MAX_TEXT_BYTES as u64) as usize);
     file.by_ref()
         .take(SNIFF_BYTES as u64)
         .read_to_end(&mut bytes)
@@ -882,7 +1087,8 @@ fn read_text(path: &Path) -> Option<String> {
     if !looks_like_text(&bytes) {
         return None;
     }
-    let remaining = MAX_SOURCE_BYTES.saturating_sub(bytes.len() as u64);
+    // Anything past the text cap would be truncated anyway.
+    let remaining = (MAX_TEXT_BYTES as u64).saturating_sub(bytes.len() as u64);
     file.take(remaining).read_to_end(&mut bytes).ok()?;
     text_from_bytes(bytes)
 }
@@ -918,18 +1124,53 @@ fn text_from_bytes(bytes: Vec<u8>) -> Option<String> {
 }
 
 fn pdf_text(path: &Path) -> Option<String> {
-    let output = Command::new("pdftotext")
+    let mut child = Command::new("pdftotext")
         .args(["-q", "-enc", "UTF-8"])
         .arg(path)
         .arg("-")
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()
+        .spawn()
         .ok()?;
-    if !output.status.success() {
+
+    let stdout = child.stdout.take()?;
+    let over_limit = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&over_limit);
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let read = stdout
+            .take(MAX_TEXT_BYTES as u64 + 1)
+            .read_to_end(&mut bytes);
+        if read.is_ok() && bytes.len() > MAX_TEXT_BYTES {
+            flag.store(true, Ordering::Relaxed);
+        }
+        bytes
+    });
+
+    let deadline = Instant::now() + PDF_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if over_limit.load(Ordering::Relaxed) || Instant::now() >= deadline => {
+                let _ = child.kill();
+                break child.wait().ok();
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let bytes = reader.join().ok()?;
+    // Hitting the cap kills the extractor; keep the text we did get.
+    if !over_limit.load(Ordering::Relaxed) && !status.is_some_and(|status| status.success()) {
         return None;
     }
-    Some(String::from_utf8_lossy(&output.stdout).into_owned())
+    let bytes = &bytes[..bytes.len().min(MAX_TEXT_BYTES)];
+    Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
 fn archive_text(path: &Path, name: &str, breaks: &[&str]) -> Option<String> {
@@ -1031,7 +1272,7 @@ fn encode_meta(meta: &HashMap<PathBuf, MetaEntry>) -> Vec<u8> {
     let mut entries: Vec<_> = meta.iter().collect();
     entries.sort_by(|left, right| left.0.cmp(right.0));
 
-    let mut bytes = Vec::with_capacity(20 + entries.len() * 48);
+    let mut bytes = Vec::with_capacity(20 + entries.len() * 56);
     bytes.extend_from_slice(META_MAGIC);
     bytes.extend_from_slice(&META_VERSION.to_le_bytes());
     bytes.extend_from_slice(&(entries.len() as u64).to_le_bytes());
@@ -1041,6 +1282,7 @@ fn encode_meta(meta: &HashMap<PathBuf, MetaEntry>) -> Vec<u8> {
         bytes.extend_from_slice(path);
         bytes.extend_from_slice(&entry.mtime.to_le_bytes());
         bytes.extend_from_slice(&entry.size.to_le_bytes());
+        bytes.extend_from_slice(&entry.text_bytes.to_le_bytes());
     }
     bytes
 }
@@ -1078,12 +1320,15 @@ fn load_meta(directory: &Path) -> Option<HashMap<PathBuf, MetaEntry>> {
         cursor.read_exact(&mut time).ok()?;
         let mut size = [0u8; 8];
         cursor.read_exact(&mut size).ok()?;
+        let mut text = [0u8; 8];
+        cursor.read_exact(&mut text).ok()?;
 
         meta.insert(
             PathBuf::from(std::ffi::OsStr::from_bytes(&path)),
             MetaEntry {
                 mtime: u64::from_le_bytes(time),
                 size: u64::from_le_bytes(size),
+                text_bytes: u64::from_le_bytes(text),
             },
         );
     }
@@ -1097,7 +1342,10 @@ mod tests {
 
     fn test_content() -> (tempfile::TempDir, Content, Arc<RwLock<Config>>) {
         let directory = tempfile::tempdir().unwrap();
-        let config = Arc::new(RwLock::new(crate::config::default_config(directory.path())));
+        let mut config = crate::config::default_config(directory.path());
+        // The test index lives under the root; keep the walk out of it.
+        config.exclude_dirs.push("index".to_owned());
+        let config = Arc::new(RwLock::new(config));
         let status = StatusModel::new(vec![directory.path().to_string_lossy().into_owned()]);
         let content =
             Content::open_in(directory.path().join("index"), Arc::clone(&config), status).unwrap();
@@ -1245,5 +1493,88 @@ mod tests {
         let remaining = file_index(&[keep_file]);
         assert_eq!(content.search("keepmarker", 10, &remaining).len(), 1);
         assert_eq!(content.search("dropmarker", 10, &all).len(), 0);
+    }
+
+    #[test]
+    fn filters_content_only_files_and_folders() {
+        let (directory, content, _config) = test_content();
+        let notes = directory.path().join("notes.txt");
+        let secret = directory.path().join("server.key");
+        let dist = directory.path().join("dist");
+        fs::create_dir_all(&dist).unwrap();
+        let built = dist.join("bundle.txt");
+        fs::write(&notes, "visiblemarker\n").unwrap();
+        fs::write(&secret, "secretmarker\n").unwrap();
+        fs::write(&built, "buildmarker\n").unwrap();
+
+        content.set_enabled(true);
+        content.refresh_blocking();
+        let files = file_index(&[notes, secret, built]);
+
+        assert_eq!(content.search("visiblemarker", 10, &files).len(), 1);
+        assert_eq!(content.search("secretmarker", 10, &files).len(), 0);
+        assert_eq!(content.search("buildmarker", 10, &files).len(), 0);
+    }
+
+    #[test]
+    fn adding_a_file_filter_removes_existing_content() {
+        let (directory, content, config) = test_content();
+        let notes = directory.path().join("notes.txt");
+        let log = directory.path().join("trace.log");
+        fs::write(&notes, "keepmarker\n").unwrap();
+        fs::write(&log, "dropmarker\n").unwrap();
+
+        content.set_enabled(true);
+        content.refresh_blocking();
+        let files = file_index(&[notes.clone(), log]);
+        assert_eq!(content.search("dropmarker", 10, &files).len(), 1);
+
+        config.write().unwrap().exclude_files.push("*.log".to_owned());
+        content.refresh_blocking();
+        assert_eq!(content.search("dropmarker", 10, &files).len(), 0);
+        assert_eq!(content.search("keepmarker", 10, &files).len(), 1);
+    }
+
+    #[test]
+    fn file_filters_match_names_case_insensitively() {
+        let config = crate::config::default_config(Path::new("/home/alice"));
+        let filter = file_filter(&config);
+        assert!(excluded_file(&filter, Path::new("/x/app.min.js")));
+        assert!(excluded_file(&filter, Path::new("/x/server.PEM")));
+        assert!(excluded_file(&filter, Path::new("/x/notes.txt~")));
+        assert!(!excluded_file(&filter, Path::new("/x/notes.txt")));
+    }
+
+    #[test]
+    fn status_reports_content_usage_and_removals() {
+        let (directory, content, config) = test_content();
+        let notes = directory.path().join("notes.txt");
+        let log = directory.path().join("trace.log");
+        fs::write(&notes, "keepmarker\n").unwrap();
+        fs::write(&log, "dropmarker\n").unwrap();
+
+        content.set_enabled(true);
+        content.refresh_blocking();
+        let status = content.status.snapshot();
+        assert_eq!(status.content, "ready");
+        assert_eq!(status.content_files, 2);
+        assert_eq!(status.content_bytes, 20);
+        assert_eq!(status.content_limit_bytes, 256_000_000);
+        assert_eq!(status.content_limit_files, 100_000);
+        assert!(!status.content_truncated);
+
+        config.write().unwrap().exclude_files.push("*.log".to_owned());
+        content.refresh_blocking();
+        let status = content.status.snapshot();
+        assert_eq!(status.content_files, 1);
+        assert_eq!(status.content_bytes, 10);
+    }
+
+    #[test]
+    fn budget_leaves_room_for_existing_files_only() {
+        assert!(has_room(0, 0, 100, 10, 100));
+        assert!(!has_room(0, 0, 100, 10, 101));
+        assert!(!has_room(100, 0, 100, 10, 0));
+        assert!(!has_room(0, 10, 100, 10, 0));
     }
 }

@@ -158,8 +158,12 @@ apps** under Search → Fullscreen to allow shortcuts there.
   **Search inside files** under Search → Results, then type `c TODO` or
   `in:TODO` to search text, PDF, and modern Word, LibreOffice, PowerPoint and
   Excel documents and show the matching snippet. The index is built in the
-  background and updates as files change. **Clear content index** next to the
-  setting frees its disk space and turns the setting off.
+  background and updates as files change. It skips generated folders, binary
+  files, and junk or secret filenames, and keeps at most 2 MB of text per file.
+  Choose **Light** (64 MB of text or 25,000 files), **Balanced** (256 MB or
+  100,000), or **Deep** (1 GB or 250,000) under Files → Content search to cap
+  the total text and file count. **Clear content index** next to the setting
+  frees its disk space and turns the setting off.
 - **Enter** opens an app or file; on a calculation, currency conversion, dice
   roll, or emoji it copies the result, closes, and pastes it into the focused
   window when there is one. Terminals get the paste shortcut they expect.
@@ -306,10 +310,13 @@ automatically.
   Content search is off by default; when turned on, it extracts text from files
   under the search roots into
   `${XDG_CACHE_HOME:-~/.cache}/sift/content-v1/`. PDF text uses `pdftotext` when
-  it is installed. The index never leaves the machine. Removing a folder from
-  the indexed roots drops its content from the index and reclaims the space in
-  the background. Turning the setting off stops updates and keeps the cache;
-  use **Clear content index** to delete it and reclaim the space immediately.
+  it is installed. The index never leaves the machine. Hidden folders and secret
+  filenames such as `*.pem`, `*.key`, and `id_rsa*` are skipped, and **Ignore
+  file types** under Files → Content search adds your own patterns; name search
+  still finds those files. Removing a folder from the indexed roots drops its
+  content from the index and reclaims the space in the background. Turning the
+  setting off stops updates and keeps the cache; use **Clear content index** to
+  delete it and reclaim the space immediately.
 - App launches and repeated search choices stay in
   `~/.local/state/sift/usage.json` and never leave the machine. Picking a
   non-first app, file, or folder result twice promotes it for that query and its
