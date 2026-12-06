@@ -271,6 +271,8 @@ configuration is `${XDG_CONFIG_HOME:-~/.config}/sift/config.toml`:
 ```toml
 roots = ["~", "/data/projects"]
 exclude_dirs = ["node_modules", "go/pkg/mod", ".cargo/registry", "~/Videos/raw"]
+exclude_files = ["*.bak", "package-lock.json"]
+content_budget = "balanced"
 max_entries = 250000
 ```
 
@@ -279,6 +281,11 @@ max_entries = 250000
   `node_modules`), a relative path from the root, an absolute path, or a `~/`
   path. The built-in list covers Go, Rust, Java, Node, container, Steam, and
   other app caches; see `daemon/src/config.rs`.
+- `exclude_files` skips matching file names in the content index only. It
+  accepts globs such as `*.log` and is case-insensitive; name search still
+  finds those files.
+- `content_budget` is `light` (64 MB of text or 25,000 files), `balanced`
+  (256 MB or 100,000), or `deep` (1 GB or 250,000).
 - `max_entries` caps how many entries are kept (default 250,000, maximum
   1,000,000). Reaching the cap is reported as `Search index truncated`.
 
@@ -296,6 +303,10 @@ writes it immediately; watcher changes are batched and flushed within ten
 minutes or on quit. The footer shows `Indexing files…` while a scan runs and
 `Search index degraded` / `Search index truncated` when the daemon cannot watch
 a root, watches only part of it, or hits `max_entries`.
+
+The daemon is D-Bus activated. The extension starts it on enable, a query
+restarts it after a crash or manual stop, and disabling the extension asks it to
+quit. The index stays on disk, so the next start reuses it.
 
 The daemon watches every included folder, so changes appear without a reindex.
 If the kernel's inotify watch limit is exhausted, `Status.watcher` becomes
@@ -390,7 +401,7 @@ so treat it as a trend rather than Sift's exact footprint.
 
 ```bash
 npm ci
-make test          # GJS unit tests, schema test, Rust tests, eslint
+make test          # GJS unit tests, schema test, Rust tests, lifecycle, eslint
 make test-shell    # headless GNOME Shell smoke test
 SIFT_E2E=1 make test-shell   # daemon + file-search end-to-end test
 make check-pack    # metadata, schema, icon, and zip sanity check
@@ -405,9 +416,9 @@ process. CI is owner-gated: it runs when the owner pushes to `main`, adds the
 
 The extension talks to `siftd` over the session bus at
 `io.github.alphabeast97.Sift` / `/io/github/alphabeast97/Sift`. The daemon
-exposes `Ping`, `Query`, `Reindex`, `EnsureFresh`, `SetCurrencyEnabled`, and
-`Quit`, plus `Status` and `Config` properties. The extension and daemon are
-versioned together.
+exposes `Ping`, `Query`, `Reindex`, `EnsureFresh`, `SetCurrencyEnabled`,
+`SetContentEnabled`, `ClearContent`, and `Quit`, plus `Status` and `Config`
+properties. The extension and daemon are versioned together.
 
 ## Uninstall
 

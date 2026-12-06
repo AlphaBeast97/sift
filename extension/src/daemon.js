@@ -6,6 +6,8 @@ const BUS_NAME = 'io.github.alphabeast97.Sift';
 const OBJECT_PATH = '/io/github/alphabeast97/Sift';
 const INTERFACE = 'io.github.alphabeast97.Sift';
 const CALL_TIMEOUT_MS = 500;
+const START_TIMEOUT_MS = 5000;
+const QUIT_TIMEOUT_MS = 2000;
 const RETRY_MS = 5000;
 
 const INTERFACE_XML = `
@@ -116,12 +118,11 @@ export class Daemon {
     }
 
     query(text, limit = 20) {
-        if (!this.available)
-            return Promise.reject(new Error('siftd is not running'));
         if (Date.now() < this._retryAt)
             return Promise.reject(new Error('siftd retry backoff'));
 
-        return this._call('Query', new GLib.Variant('(su)', [text, limit]))
+        return this._start()
+            .then(() => this._call('Query', new GLib.Variant('(su)', [text, limit])))
             .then(reply => {
                 this._retryAt = 0;
                 const json = JSON.parse(reply.deepUnpack()[0]);
@@ -138,9 +139,29 @@ export class Daemon {
     }
 
     ping() {
-        return this._call('Ping', null).then(reply => {
+        return this._call('Ping', null, START_TIMEOUT_MS).then(reply => {
             this._retryAt = 0;
             return reply.deepUnpack()[0];
+        });
+    }
+
+    quit() {
+        if (!this._proxy)
+            return;
+        // Fire and forget: disable() tears the proxy down immediately after.
+        this._call('Quit', null, QUIT_TIMEOUT_MS).catch(() => {});
+    }
+
+    // A call to the well-known name lets D-Bus activation start siftd again
+    // after it was killed, instead of waiting for the extension to reload.
+    _start() {
+        if (this.available)
+            return Promise.resolve();
+        if (!this._proxy)
+            return Promise.reject(new Error('siftd is not running'));
+
+        return this.ping().then(() => {
+            this._nameOwner = this._proxy?.g_name_owner ?? null;
         });
     }
 
@@ -187,7 +208,7 @@ export class Daemon {
         });
     }
 
-    _call(method, params) {
+    _call(method, params, timeout = CALL_TIMEOUT_MS) {
         if (!this._proxy)
             return Promise.reject(new Error('siftd is not running'));
 
@@ -196,7 +217,7 @@ export class Daemon {
                 method,
                 params,
                 Gio.DBusCallFlags.NONE,
-                CALL_TIMEOUT_MS,
+                timeout,
                 null,
                 (proxy, result) => {
                     try {

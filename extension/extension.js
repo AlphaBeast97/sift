@@ -70,6 +70,7 @@ export default class SiftExtension extends Extension {
         this._blocker = null;
         this._overlay?.destroy();
         this._overlay = null;
+        this._daemon?.quit();
         this._daemon?.disable();
         this._daemon = null;
         this._apps?.disconnect();

@@ -9,6 +9,11 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ## [Unreleased]
 
+### Fixed
+
+- Sift now restarts the search daemon automatically after it is stopped, and
+  disabling the extension stops the daemon instead of leaving it running.
+
 ### Added
 
 - Content search: turn on **Search inside files** under Search → Results to
