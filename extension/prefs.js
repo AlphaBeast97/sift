@@ -10,6 +10,7 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 
 import {findShortcutConflict, shortcutFromKey} from './src/lib/shortcuts.js';
 import {releaseMarkup} from './src/lib/releaseNotes.js';
+import {contentIndexText, nameIndexText, watcherText} from './src/lib/statusText.js';
 import {Updater} from './src/updater.js';
 import {usagePath} from './src/usage.js';
 
@@ -289,7 +290,7 @@ function addGuideShortcutRow(group, settings, key, title, action) {
     const sync = () => {
         row.subtitle = shortcutAccel(settings, key)
             ? `Press ${shortcutText(settings, key)} to ${action}.`
-            : `No shortcut is set; add one under Search → Shortcuts to ${action}.`;
+            : `No shortcut is set; add one under Search → Sift shortcuts to ${action}.`;
     };
     settings.connect(`changed::${key}`, sync);
     settings.connect('changed::disable-overview', sync);
@@ -478,15 +479,18 @@ function daemonConfigPath() {
     return GLib.build_filenamev([GLib.get_user_config_dir(), 'sift', 'config.toml']);
 }
 
-function readDaemonConfig() {
+function readDaemonProperty(name) {
     const reply = Gio.DBus.session.call_sync(
         BUS_NAME, BUS_PATH, 'org.freedesktop.DBus.Properties', 'Get',
-        new GLib.Variant('(ss)', [BUS_IFACE, 'Config']),
+        new GLib.Variant('(ss)', [BUS_IFACE, name]),
         null, Gio.DBusCallFlags.NONE, 3000, null);
     const unpacked = reply.deepUnpack();
     const value = Array.isArray(unpacked) ? unpacked[0] : unpacked;
-    const json = typeof value?.deepUnpack === 'function' ? value.deepUnpack() : value;
-    const parsed = JSON.parse(json);
+    return typeof value?.deepUnpack === 'function' ? value.deepUnpack() : value;
+}
+
+function readDaemonConfig() {
+    const parsed = JSON.parse(readDaemonProperty('Config'));
 
     return {
         roots: Array.isArray(parsed.roots) ? parsed.roots : [],
@@ -496,6 +500,10 @@ function readDaemonConfig() {
             ? parsed.content_budget : 'balanced',
         maxEntries: Number.isInteger(parsed.max_entries) ? parsed.max_entries : 250000,
     };
+}
+
+function readDaemonStatus() {
+    return JSON.parse(readDaemonProperty('Status'));
 }
 
 function tomlString(value) {
@@ -626,56 +634,54 @@ export default class SiftPreferences extends ExtensionPreferences {
             title: 'Appearance',
             icon_name: 'applications-graphics-symbolic',
         });
-        const appearanceGroup = new Adw.PreferencesGroup({
+        const glassGroup = new Adw.PreferencesGroup({
             title: 'Glass',
-            description: 'The search overlay uses the desktop behind it as its backdrop.',
+            description: 'The overlay uses the desktop behind it as its backdrop.',
         });
-
-        const animationsRow = new Adw.SwitchRow({
-            title: 'Animations',
-            subtitle: 'Animate opening and switching views.',
-        });
-        settings.bind('animations', animationsRow, 'active',
-            Gio.SettingsBindFlags.DEFAULT);
-        appearanceGroup.add(animationsRow);
-
-        addChoiceRow(appearanceGroup, settings, 'glass-mode', 'Glass mode',
+        addChoiceRow(glassGroup, settings, 'glass-mode', 'Glass mode',
             'Auto follows the system color scheme.',
             [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark'],
                 ['clear', 'Clear']]);
-        const darkBrightnessRow = addIntRow(appearanceGroup, settings,
-            'glass-brightness', 'Dark glass brightness', {
-                lower: 0,
-                upper: 100,
-                step: 5,
-                subtitle: value => value <= 25 ? `Smoked (${value})` :
-                    value >= 75 ? `Clear (${value})` : String(value),
-            });
-        const lightBrightnessRow = addIntRow(appearanceGroup, settings,
-            'glass-light-brightness', 'Light glass brightness', {
-                lower: 0,
-                upper: 100,
-                step: 5,
-                subtitle: value => value <= 25 ? `Dense (${value})` :
-                    value >= 75 ? `Clear (${value})` : String(value),
-            });
-        addChoiceRow(appearanceGroup, settings, 'glass-style', 'Glass style',
+        addChoiceRow(glassGroup, settings, 'glass-style', 'Glass style',
             'Liquid bends the rim, Crystal sharpens the edge, Glow adds a halo, Flat skips the blur.',
             [['liquid', 'Liquid'], ['crystal', 'Crystal'], ['glow', 'Glow'],
                 ['flat', 'Flat']]);
-        addIntRow(appearanceGroup, settings, 'glass-radius', 'Corner radius', {
+        addIntRow(glassGroup, settings, 'glass-radius', 'Corner radius', {
             lower: 0,
             upper: 32,
             step: 2,
             subtitle: value => `${value}px`,
         });
-        const blurRow = addIntRow(appearanceGroup, settings, 'glass-blur',
+        const blurRow = addIntRow(glassGroup, settings, 'glass-blur',
             'Blur strength', {
                 lower: 0,
                 upper: 150,
                 step: 10,
                 subtitle: value => value === 0 ? 'Off' : `${value}%`,
             });
+        appearance.add(glassGroup);
+
+        const brightnessGroup = new Adw.PreferencesGroup({
+            title: 'Brightness',
+            description: 'How much of the desktop shows through. Lower is denser.',
+        });
+        const darkBrightnessRow = addIntRow(brightnessGroup, settings,
+            'glass-brightness', 'Dark glass', {
+                lower: 0,
+                upper: 100,
+                step: 5,
+                subtitle: value => value <= 25 ? `Smoked (${value})` :
+                    value >= 75 ? `Clear (${value})` : String(value),
+            });
+        const lightBrightnessRow = addIntRow(brightnessGroup, settings,
+            'glass-light-brightness', 'Light glass', {
+                lower: 0,
+                upper: 100,
+                step: 5,
+                subtitle: value => value <= 25 ? `Dense (${value})` :
+                    value >= 75 ? `Clear (${value})` : String(value),
+            });
+        appearance.add(brightnessGroup);
 
         const syncGlassRows = () => {
             const clear = settings.get_string('glass-mode') === 'clear';
@@ -688,14 +694,25 @@ export default class SiftPreferences extends ExtensionPreferences {
         settings.connect('changed::glass-style', syncGlassRows);
         syncGlassRows();
 
-        appearance.add(appearanceGroup);
+        const motionGroup = new Adw.PreferencesGroup({title: 'Motion'});
+        const animationsRow = new Adw.SwitchRow({
+            title: 'Animations',
+            subtitle: 'Animate opening and switching views.',
+        });
+        settings.bind('animations', animationsRow, 'active',
+            Gio.SettingsBindFlags.DEFAULT);
+        motionGroup.add(animationsRow);
+        appearance.add(motionGroup);
 
-        const resetGroup = new Adw.PreferencesGroup();
-        const resetRow = valueRow('Reset all settings',
-            'Restore every Sift setting to its default.');
+        const resetGroup = new Adw.PreferencesGroup({
+            title: 'Reset',
+            description: 'Restore every Sift setting to its default. This cannot be undone.',
+        });
+        const resetRow = valueRow('Reset all settings');
         const resetButton = new Gtk.Button({
             label: 'Reset',
             valign: Gtk.Align.CENTER,
+            css_classes: ['destructive-action'],
         });
         let resetToast = null;
         resetButton.connect('clicked', () => {
@@ -721,11 +738,22 @@ export default class SiftPreferences extends ExtensionPreferences {
             title: 'Search',
             icon_name: 'edit-find-symbolic',
         });
-        const resultsGroup = new Adw.PreferencesGroup({title: 'Results'});
-        addIntRow(resultsGroup, settings, 'search-height', 'Panel height (px)',
-            {lower: 144, upper: 716, step: 52});
-        addIntRow(resultsGroup, settings, 'max-results', 'Maximum results',
-            {lower: 4, upper: 12, step: 1});
+        const resultsGroup = new Adw.PreferencesGroup({
+            title: 'Results',
+            description: 'How much the panel shows and which extra rows it includes.',
+        });
+        addIntRow(resultsGroup, settings, 'search-height', 'Panel height', {
+            lower: 144,
+            upper: 716,
+            step: 52,
+            subtitle: value => `${value} px`,
+        });
+        addIntRow(resultsGroup, settings, 'max-results', 'Maximum results', {
+            lower: 4,
+            upper: 12,
+            step: 1,
+            subtitle: value => `${value} results`,
+        });
         const settingsRow = new Adw.SwitchRow({
             title: 'Search settings panels',
             subtitle: 'Include GNOME Settings results such as Displays and Wi-Fi.',
@@ -740,26 +768,33 @@ export default class SiftPreferences extends ExtensionPreferences {
         settings.bind('currency-search', currencyRow, 'active',
             Gio.SettingsBindFlags.DEFAULT);
         resultsGroup.add(currencyRow);
+        behavior.add(resultsGroup);
+
+        const contentGroup = new Adw.PreferencesGroup({
+            title: 'File contents',
+            description: 'Search inside documents as well as file names. The index stays on this computer.',
+        });
         const contentRow = new Adw.SwitchRow({
             title: 'Search inside files',
             subtitle: 'Index text, PDF and modern Office documents in the background. Uses disk space; the first build can take a minute.',
         });
         settings.bind('content-search', contentRow, 'active',
             Gio.SettingsBindFlags.DEFAULT);
-        resultsGroup.add(contentRow);
+        contentGroup.add(contentRow);
         const clearContentRow = valueRow('Clear content index',
             'Free the disk space used by Search inside files. This turns the setting off; turn it back on to rebuild.');
         const clearContentButton = new Gtk.Button({
             label: 'Clear',
             valign: Gtk.Align.CENTER,
+            css_classes: ['destructive-action'],
         });
         clearContentButton.connect('clicked', () => {
             settings.set_boolean('content-search', false);
             clearContentIndex(window);
         });
         clearContentRow.add_suffix(clearContentButton);
-        resultsGroup.add(clearContentRow);
-        behavior.add(resultsGroup);
+        contentGroup.add(clearContentRow);
+        behavior.add(contentGroup);
 
         const webGroup = new Adw.PreferencesGroup({
             title: 'Web',
@@ -776,7 +811,10 @@ export default class SiftPreferences extends ExtensionPreferences {
         addEngineRow(webGroup, settings);
         behavior.add(webGroup);
 
-        const fullscreenGroup = new Adw.PreferencesGroup({title: 'Fullscreen'});
+        const fullscreenGroup = new Adw.PreferencesGroup({
+            title: 'Fullscreen',
+            description: 'Keep Sift out of the way while an app fills the screen.',
+        });
         const fullscreenRow = new Adw.SwitchRow({
             title: 'Disable in fullscreen apps',
             subtitle: 'Ignore Sift shortcuts while an app is fullscreen.',
@@ -786,7 +824,10 @@ export default class SiftPreferences extends ExtensionPreferences {
         fullscreenGroup.add(fullscreenRow);
         behavior.add(fullscreenGroup);
 
-        const gridGroup = new Adw.PreferencesGroup({title: 'App grid'});
+        const gridGroup = new Adw.PreferencesGroup({
+            title: 'App grid',
+            description: 'How apps are drawn and ordered in the grid.',
+        });
         const labelsRow = new Adw.SwitchRow({
             title: 'Show app labels',
             subtitle: 'Show app names under the icons.',
@@ -814,6 +855,7 @@ export default class SiftPreferences extends ExtensionPreferences {
         const clearButton = new Gtk.Button({
             label: 'Clear',
             valign: Gtk.Align.CENTER,
+            css_classes: ['destructive-action'],
         });
         let clearToast = null;
         clearButton.connect('clicked', () => {
@@ -835,9 +877,9 @@ export default class SiftPreferences extends ExtensionPreferences {
         learningGroup.add(clearRow);
         behavior.add(learningGroup);
 
-        const shortcutGroup = new Adw.PreferencesGroup({
-            title: 'Shortcuts',
-            description: 'With the GNOME overview disabled, the defaults are Super, Super+A and Super+Tab; with it enabled, Ctrl+Space, Alt+A and Ctrl+Super+Tab. Sift never changes GNOME\'s shortcuts.',
+        const overviewGroup = new Adw.PreferencesGroup({
+            title: 'Overview',
+            description: 'Choose what Super opens. Sift never changes GNOME\'s own shortcuts.',
         });
         const overviewRow = new Adw.SwitchRow({
             title: 'Disable the GNOME overview',
@@ -845,7 +887,13 @@ export default class SiftPreferences extends ExtensionPreferences {
         });
         settings.bind('disable-overview', overviewRow, 'active',
             Gio.SettingsBindFlags.DEFAULT);
-        shortcutGroup.add(overviewRow);
+        overviewGroup.add(overviewRow);
+        behavior.add(overviewGroup);
+
+        const shortcutGroup = new Adw.PreferencesGroup({
+            title: 'Sift shortcuts',
+            description: 'With the GNOME overview disabled, the defaults are Super, Super+A and Super+Tab; with it enabled, Ctrl+Space, Alt+A and Ctrl+Super+Tab.',
+        });
         addShortcutRow(shortcutGroup, window, settings, 'sift-search-shortcut',
             'Search', 'Opens the Sift search panel.');
         addShortcutRow(shortcutGroup, window, settings, 'sift-apps-shortcut',
@@ -866,8 +914,10 @@ export default class SiftPreferences extends ExtensionPreferences {
             icon_name: 'help-about-symbolic',
         });
 
-        const about = new Adw.PreferencesGroup({title: 'Sift'});
-        about.add(valueRow('Sift', this.metadata.description));
+        const about = new Adw.PreferencesGroup({
+            title: 'Sift',
+            description: this.metadata.description,
+        });
         about.add(valueRow('Version', this.metadata['version-name']));
         about.add(linkRow('Release notes',
             'Downloads and changes for every version.',
@@ -1004,9 +1054,12 @@ export default class SiftPreferences extends ExtensionPreferences {
         try {
             config = readDaemonConfig();
         } catch {
-            const group = new Adw.PreferencesGroup({title: 'File index'});
-            group.add(valueRow('Index service unavailable',
-                'The search service is not running. Start Sift, then reopen Preferences to change the index.'));
+            const group = new Adw.PreferencesGroup({
+                title: 'File index',
+                description: 'The search service could not be reached.',
+            });
+            group.add(valueRow('Index settings unavailable',
+                'Start Sift, then reopen Preferences. If the service still does not start, run sift --doctor.'));
             page.add(group);
             return page;
         }
@@ -1028,6 +1081,44 @@ export default class SiftPreferences extends ExtensionPreferences {
                 return GLib.SOURCE_REMOVE;
             });
         };
+
+        const statusGroup = new Adw.PreferencesGroup({
+            title: 'Index status',
+            description: 'Live state reported by the search daemon.',
+        });
+        const refreshStatus = new Gtk.Button({
+            icon_name: 'view-refresh-symbolic',
+            tooltip_text: 'Refresh status',
+            valign: Gtk.Align.CENTER,
+            css_classes: ['flat'],
+        });
+        statusGroup.set_header_suffix(refreshStatus);
+        const nameStatusRow = valueRow('File and folder names', 'Checking…');
+        const contentStatusRow = valueRow('File contents', 'Checking…');
+        const watcherStatusRow = valueRow('Changes', 'Checking…');
+        statusGroup.add(nameStatusRow);
+        statusGroup.add(contentStatusRow);
+        statusGroup.add(watcherStatusRow);
+
+        const syncStatus = () => {
+            let status;
+            try {
+                status = readDaemonStatus();
+            } catch {
+                nameStatusRow.subtitle = 'Unavailable. Start Sift, then refresh.';
+                contentStatusRow.subtitle = 'Unavailable.';
+                watcherStatusRow.subtitle = 'Unavailable.';
+                return;
+            }
+            nameStatusRow.subtitle = nameIndexText(status);
+            contentStatusRow.subtitle = contentIndexText(status);
+            watcherStatusRow.subtitle = watcherText(status);
+        };
+        refreshStatus.connect('clicked', syncStatus);
+        settings.connect('changed::content-search', syncStatus);
+        page.connect('map', syncStatus);
+        syncStatus();
+        page.add(statusGroup);
 
         const rootsGroup = new Adw.PreferencesGroup({
             title: 'Indexed folders',
@@ -1081,7 +1172,7 @@ export default class SiftPreferences extends ExtensionPreferences {
 
         const contentGroup = new Adw.PreferencesGroup({
             title: 'Content search',
-            description: 'Applies when Search inside files is on. File names stay searchable.',
+            description: 'Applies when Search inside files is on under Search → File contents. File names stay searchable either way.',
         });
         const fileIgnoreRow = new Adw.EntryRow({
             title: 'Ignore file types',
@@ -1129,7 +1220,10 @@ export default class SiftPreferences extends ExtensionPreferences {
         contentGroup.add(budgetRow);
         page.add(contentGroup);
 
-        const limitsGroup = new Adw.PreferencesGroup({title: 'Limits'});
+        const limitsGroup = new Adw.PreferencesGroup({
+            title: 'Limits and repair',
+            description: 'Caps for the name index, plus manual rebuilds.',
+        });
         const maxRow = new Adw.SpinRow({
             title: 'Maximum indexed entries',
             subtitle: 'Sift stops adding entries after this many.',
@@ -1164,12 +1258,12 @@ export default class SiftPreferences extends ExtensionPreferences {
     _howToPage(settings) {
         const page = new Adw.PreferencesPage({
             title: 'How to use',
-            icon_name: 'help-about-symbolic',
+            icon_name: 'system-help-symbolic',
         });
 
         const openGroup = new Adw.PreferencesGroup({
             title: 'Opening Sift',
-            description: 'The shortcuts work from any app and can be changed under Search → Shortcuts.',
+            description: 'The shortcuts work from any app and can be changed under Search → Sift shortcuts.',
         });
         addGuideShortcutRow(openGroup, settings, 'sift-search-shortcut',
             'Search', 'open search');
@@ -1189,6 +1283,8 @@ export default class SiftPreferences extends ExtensionPreferences {
         const searchGroup = new Adw.PreferencesGroup({title: 'Search'});
         searchGroup.add(valueRow('Start typing',
             'Search needs at least two characters and matches app, file and folder names.'));
+        searchGroup.add(valueRow('Search inside files',
+            'Turn on Search inside files under Search → File contents, then type c TODO or in:TODO to see matching text with a snippet. The index stays local and can be cleared at any time.'));
         searchGroup.add(valueRow('Move around',
             '↑/↓ or Tab/Shift+Tab move, Page Up/Page Down jump, and Home/End go to the first or last result.'));
         searchGroup.add(valueRow('Open a result',
@@ -1224,24 +1320,24 @@ export default class SiftPreferences extends ExtensionPreferences {
         page.add(workspaceGroup);
 
         const filesGroup = new Adw.PreferencesGroup({title: 'Files and privacy'});
-        filesGroup.add(valueRow('Names only',
-            'Sift indexes file and folder names, never their contents.'));
+        filesGroup.add(valueRow('Names by default',
+            'Sift indexes file and folder names. Search inside files is opt-in and stores text from text, PDF and Office documents in the local cache.'));
         filesGroup.add(valueRow('What is skipped',
-            'Hidden entries, symlinks, unreadable folders, other filesystems, and common build, dependency and cache folders are skipped.'));
+            'Hidden entries, symlinks, unreadable folders, other filesystems, generated folders, and secret filenames such as *.pem and *.key are skipped.'));
         filesGroup.add(valueRow('Stays on this computer',
-            'The index is stored locally and searches are not sent anywhere. The optional currency feature makes one fixed daily request for exchange rates; your query is never included.'));
+            'Both indexes are stored locally and searches are not sent anywhere. The optional currency feature makes one fixed daily request for exchange rates; your query is never included.'));
         filesGroup.add(valueRow('Usage stays local',
-            'App launch counts and repeated search choices are stored in ~/.local/state/sift/usage.json. Clear them under Search → App grid.'));
+            'App launch counts and repeated search choices are stored in ~/.local/state/sift/usage.json. Clear them under Search → Learning.'));
         page.add(filesGroup);
 
         const limitsGroup = new Adw.PreferencesGroup({
             title: 'Limits',
             description: 'What Sift does not do yet.',
         });
-        limitsGroup.add(valueRow('No content search',
-            'Search does not look inside documents or files.'));
-        limitsGroup.add(valueRow('Index size cap',
-            'Sift stops adding entries at the maximum set on the Files page (250,000 by default).'));
+        limitsGroup.add(valueRow('Content index cap',
+            'Each file is capped at 2 MB of text. The total index is bounded by the Light, Balanced or Deep preset under Files → Content search.'));
+        limitsGroup.add(valueRow('Name index cap',
+            'Sift stops adding names at the maximum set on the Files page (250,000 by default).'));
         page.add(limitsGroup);
 
         return page;
