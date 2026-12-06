@@ -16,7 +16,7 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ### Added
 
-- Content search: turn on **Search inside files** under Search → Results to
+- Content search: turn on **Search inside files** under Search → File contents to
   index text, PDF, and modern Word, LibreOffice, PowerPoint and Excel
   documents in the background, then type `c TODO` or `in:TODO` to see ranked
   matches with a snippet. The index lives in the local cache and updates as
@@ -33,6 +33,10 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
   and daemon versions, live index and content status, root and permission
   checks, `pdftotext`, and recent log lines, and validates the config with
   `siftd --check-config`.
+- Preferences have a clearer hierarchy: glass, brightness and motion are
+  separate sections, file-content settings and shortcuts have their own groups,
+  and the Files page now shows live name and content index status with a
+  refresh button. The help text covers content search and its limits.
 
 ## [1.3.1] - 2026-12-05
 

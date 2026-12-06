@@ -155,14 +155,14 @@ apps** under Search → Fullscreen to allow shortcuts there.
   **Currency conversion** under Search → Results to stop both conversion and the
   daily request. Type `roll 4d6` or `roll d20` to roll dice. Type `:` followed
   by an emoji shortcode, such as `:fire` or `:heart`, to search emoji. Turn on
-  **Search inside files** under Search → Results, then type `c TODO` or
+  **Search inside files** under Search → File contents, then type `c TODO` or
   `in:TODO` to search text, PDF, and modern Word, LibreOffice, PowerPoint and
   Excel documents and show the matching snippet. The index is built in the
   background and updates as files change. It skips generated folders, binary
   files, and junk or secret filenames, and keeps at most 2 MB of text per file.
   Choose **Light** (64 MB of text or 25,000 files), **Balanced** (256 MB or
   100,000), or **Deep** (1 GB or 250,000) under Files → Content search to cap
-  the total text and file count. **Clear content index** next to the setting
+  the total text and file count. **Clear content index** in the same section
   frees its disk space and turns the setting off.
 - **Enter** opens an app or file; on a calculation, currency conversion, dice
   roll, or emoji it copies the result, closes, and pastes it into the focused
@@ -326,8 +326,8 @@ automatically.
   file types** under Files → Content search adds your own patterns; name search
   still finds those files. Removing a folder from the indexed roots drops its
   content from the index and reclaims the space in the background. Turning the
-  setting off stops updates and keeps the cache; use **Clear content index** to
-  delete it and reclaim the space immediately.
+  setting off stops updates and keeps the cache; use **Clear content index**
+  under Search → File contents to delete it and reclaim the space immediately.
 - App launches and repeated search choices stay in
   `~/.local/state/sift/usage.json` and never leave the machine. Picking a
   non-first app, file, or folder result twice promotes it for that query and its
