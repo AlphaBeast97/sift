@@ -11,8 +11,11 @@ use std::sync::{Arc, OnceLock, RwLock};
 use std::time::UNIX_EPOCH;
 
 use tantivy::collector::TopDocs;
-use tantivy::query::{BooleanQuery, PhrasePrefixQuery, Query, TermQuery};
-use tantivy::schema::{Field, IndexRecordOption, STORED, STRING, Schema, TEXT, Value};
+use tantivy::indexer::IndexWriterOptions;
+use tantivy::query::{BooleanQuery, Query, RegexQuery, TermQuery};
+use tantivy::schema::{
+    Field, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions, Value,
+};
 use tantivy::{Index as TantivyIndex, IndexReader, IndexWriter, TantivyDocument, Term, doc};
 
 use crate::config::Config;
@@ -26,12 +29,22 @@ const META_VERSION: u32 = 1;
 const MAX_META_PATH: u32 = 4096;
 const MAX_META_ENTRIES: u64 = 1_000_000;
 const MIN_NEEDLE_CHARS: usize = 3;
-const MAX_SOURCE_BYTES: u64 = 100_000_000;
-const MAX_TEXT_BYTES: usize = 20_000_000;
-const WRITER_HEAP_BYTES: usize = 50_000_000;
+const MAX_SOURCE_BYTES: u64 = 20_000_000;
+const MAX_TEXT_BYTES: usize = 8_000_000;
+const SNIFF_BYTES: usize = 8192;
+const WRITER_MEMORY_BYTES: usize = 32_000_000;
+const READER_CACHE_BLOCKS: usize = 8;
 const COMMIT_EVERY: usize = 1000;
 const SNIPPET_BEFORE: usize = 40;
 const SNIPPET_AFTER: usize = 80;
+// Reading a large media file just to discover it is not UTF-8 is the most
+// expensive part of the first build.
+const BINARY_EXTENSIONS: &[&str] = &[
+    "7z", "a", "appimage", "avi", "bin", "bmp", "bz2", "class", "db", "dll", "dmg", "doc", "exe",
+    "flac", "gif", "gz", "ico", "iso", "jar", "jpeg", "jpg", "m4a", "mkv", "mov", "mp3", "mp4",
+    "o", "ogg", "otf", "pcap", "png", "pth", "pyc", "rar", "so", "sqlite", "sqlite3", "tar", "tif",
+    "tiff", "ttf", "vmdk", "wav", "webm", "webp", "woff", "woff2", "xz", "zip",
+];
 
 pub struct Hit {
     pub path: PathBuf,
@@ -64,6 +77,7 @@ struct MetaEntry {
 enum Job {
     Refresh(Option<Sender<()>>),
     Update(Vec<PathBuf>),
+    Clear(Option<Sender<()>>),
     Disable,
 }
 
@@ -76,8 +90,16 @@ pub struct Content {
 }
 
 impl Content {
-    pub fn open(config: Arc<RwLock<Config>>, status: Arc<StatusModel>) -> io::Result<Self> {
-        Self::open_in(crate::cache::cache_dir().join(INDEX_DIR), config, status)
+    pub fn open(
+        cache_path: &Path,
+        config: Arc<RwLock<Config>>,
+        status: Arc<StatusModel>,
+    ) -> io::Result<Self> {
+        let directory = cache_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(INDEX_DIR);
+        Self::open_in(directory, config, status)
     }
 
     fn open_in(
@@ -94,7 +116,11 @@ impl Content {
                 TantivyIndex::create_in_dir(&directory, schema()).map_err(io::Error::other)?
             }
         };
-        let reader = index.reader().map_err(io::Error::other)?;
+        let reader: IndexReader = index
+            .reader_builder()
+            .doc_store_cache_num_blocks(READER_CACHE_BLOCKS)
+            .try_into()
+            .map_err(io::Error::other)?;
         let fields = fields(&index.schema())
             .ok_or_else(|| io::Error::other("content index schema is missing fields"))?;
 
@@ -138,6 +164,15 @@ impl Content {
         };
         if self.jobs.send(job).is_err() {
             self.enabled.store(false, Ordering::SeqCst);
+            self.status
+                .update(|status| status.content = "unavailable".to_owned());
+        }
+    }
+
+    pub fn clear(&self) {
+        // Stop an in-progress build at the next file, then wipe what is left.
+        self.enabled.store(false, Ordering::SeqCst);
+        if self.jobs.send(Job::Clear(None)).is_err() {
             self.status
                 .update(|status| status.content = "unavailable".to_owned());
         }
@@ -229,6 +264,14 @@ impl Content {
         wait.recv_timeout(std::time::Duration::from_secs(20))
             .expect("content refresh timed out");
     }
+
+    #[cfg(test)]
+    fn clear_blocking(&self) {
+        let (done, wait) = mpsc::channel();
+        self.jobs.send(Job::Clear(Some(done))).unwrap();
+        wait.recv_timeout(std::time::Duration::from_secs(20))
+            .expect("content clear timed out");
+    }
 }
 
 struct Worker {
@@ -255,12 +298,19 @@ impl Worker {
                     }
                 }
                 Job::Update(paths) => self.update(paths),
+                Job::Clear(done) => {
+                    self.clear_all();
+                    if let Some(done) = done {
+                        let _ = done.send(());
+                    }
+                }
                 Job::Disable => {
                     self.writer = None;
                     self.status
                         .update(|status| status.content = "off".to_owned());
                 }
             }
+            trim_memory();
         }
     }
 
@@ -291,13 +341,16 @@ impl Worker {
         let config = self.config.read().unwrap().clone();
         let mut seen = HashSet::new();
         let mut work = 0usize;
+        let mut removed = 0usize;
 
         for root in &config.roots {
             let mut builder = index::walk_builder(&config, root, root);
             builder.threads(2);
             for entry in builder.build().flatten() {
                 if !self.enabled.load(Ordering::SeqCst) {
-                    self.finish();
+                    if self.persist(work) {
+                        self.finish();
+                    }
                     return;
                 }
                 if !entry.file_type().is_some_and(|kind| kind.is_file()) {
@@ -330,15 +383,15 @@ impl Worker {
         for path in stale {
             if self.remove_path(&path) {
                 work += 1;
+                removed += 1;
             }
         }
 
-        if work > 0 {
-            if !self.commit() {
-                self.fail();
-                return;
-            }
-            self.save_meta();
+        if !self.persist(work) {
+            return;
+        }
+        if removed > 0 {
+            self.compact();
         }
         self.finish();
     }
@@ -380,6 +433,7 @@ impl Worker {
                 let mut seen = HashSet::new();
                 for entry in index::walk_builder(&config, root, &path).build().flatten() {
                     if !self.enabled.load(Ordering::SeqCst) {
+                        self.persist(work);
                         return;
                     }
                     if !entry.file_type().is_some_and(|kind| kind.is_file()) {
@@ -429,11 +483,7 @@ impl Worker {
         }
 
         if work > 0 {
-            if !self.commit() {
-                self.fail();
-                return;
-            }
-            self.save_meta();
+            self.persist(work);
         }
     }
 
@@ -508,7 +558,14 @@ impl Worker {
 
     fn writer(&mut self) -> Option<&mut IndexWriter> {
         if self.writer.is_none() {
-            match self.index.writer(WRITER_HEAP_BYTES) {
+            // One worker and one merge thread keep a background index from
+            // competing with the rest of the session for CPU and memory.
+            let options = IndexWriterOptions::builder()
+                .num_worker_threads(1)
+                .num_merge_threads(1)
+                .memory_budget_per_thread(WRITER_MEMORY_BYTES)
+                .build();
+            match self.index.writer_with_options(options) {
                 Ok(writer) => self.writer = Some(writer),
                 Err(error) => {
                     eprintln!("siftd: cannot open the content index writer: {error}");
@@ -518,6 +575,61 @@ impl Worker {
             }
         }
         self.writer.as_mut()
+    }
+
+    fn clear_all(&mut self) {
+        let cleared = match self.writer() {
+            Some(writer) => writer.delete_all_documents().is_ok() && writer.commit().is_ok(),
+            None => false,
+        };
+        if !cleared {
+            self.fail();
+            return;
+        }
+
+        // delete_all_documents removes the segments, but only garbage
+        // collection actually unlinks their files.
+        if let Some(writer) = self.writer.as_mut()
+            && let Err(error) = writer.garbage_collect_files().wait()
+        {
+            eprintln!("siftd: cannot clean the content index files: {error}");
+        }
+        self.writer = None;
+        let _ = self.reader.reload();
+        self.meta.clear();
+        self.save_meta();
+        self.status
+            .update(|status| status.content = "off".to_owned());
+    }
+
+    fn compact(&mut self) {
+        let ids = match self.index.searchable_segment_ids() {
+            Ok(ids) => ids,
+            Err(error) => {
+                eprintln!("siftd: cannot list the content index segments: {error}");
+                return;
+            }
+        };
+        if ids.is_empty() {
+            return;
+        }
+
+        let merged = {
+            let Some(writer) = self.writer.as_mut() else {
+                return;
+            };
+            writer.merge(&ids).wait()
+        };
+        if let Err(error) = merged {
+            eprintln!("siftd: cannot compact the content index: {error}");
+            return;
+        }
+        if let Some(writer) = self.writer.as_mut()
+            && let Err(error) = writer.garbage_collect_files().wait()
+        {
+            eprintln!("siftd: cannot clean the content index files: {error}");
+        }
+        let _ = self.reader.reload();
     }
 
     fn commit(&mut self) -> bool {
@@ -533,6 +645,21 @@ impl Worker {
                 eprintln!("siftd: cannot commit the content index: {error}");
                 false
             }
+        }
+    }
+
+    // Commit before dropping work on a disable or an interrupted walk; metadata
+    // only ever describes what is already in the index.
+    fn persist(&mut self, work: usize) -> bool {
+        if work == 0 {
+            return true;
+        }
+        if self.commit() {
+            self.save_meta();
+            true
+        } else {
+            self.fail();
+            false
         }
     }
 
@@ -559,11 +686,33 @@ impl Worker {
     }
 }
 
+// glibc keeps freed indexing buffers in per-thread arenas; hand them back.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn trim_memory() {
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
+    unsafe {
+        malloc_trim(0);
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn trim_memory() {}
+
 fn schema() -> Schema {
     let mut builder = Schema::builder();
     builder.add_text_field("path", STRING | STORED);
     builder.add_text_field("name", STRING | STORED);
-    builder.add_text_field("body", TEXT | STORED);
+    // Snippets only need frequencies; positions roughly double the index size.
+    let body = TextOptions::default()
+        .set_indexing_options(
+            TextFieldIndexing::default()
+                .set_tokenizer("default")
+                .set_index_option(IndexRecordOption::WithFreqs),
+        )
+        .set_stored();
+    builder.add_text_field("body", body);
     builder.build()
 }
 
@@ -592,9 +741,8 @@ fn build_query(
     for (position, term) in terms.iter().enumerate() {
         let prefix = position + 1 == terms.len() && term.chars().count() >= 2;
         queries.push(if prefix {
-            Box::new(PhrasePrefixQuery::new(vec![Term::from_field_text(
-                body, term,
-            )]))
+            // Default analyzer tokens are alphanumeric, so no escaping needed.
+            Box::new(RegexQuery::from_pattern(&format!("{term}.*"), body).ok()?)
         } else {
             Box::new(TermQuery::new(
                 Term::from_field_text(body, term),
@@ -717,11 +865,39 @@ fn extract(path: &Path) -> Option<String> {
 }
 
 fn read_text(path: &Path) -> Option<String> {
+    if BINARY_EXTENSIONS.contains(&extension(path).as_str()) {
+        return None;
+    }
     let metadata = fs::metadata(path).ok()?;
     if metadata.len() > MAX_SOURCE_BYTES {
         return None;
     }
-    text_from_bytes(fs::read(path).ok()?)
+
+    let mut file = File::open(path).ok()?;
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    file.by_ref()
+        .take(SNIFF_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if !looks_like_text(&bytes) {
+        return None;
+    }
+    let remaining = MAX_SOURCE_BYTES.saturating_sub(bytes.len() as u64);
+    file.take(remaining).read_to_end(&mut bytes).ok()?;
+    text_from_bytes(bytes)
+}
+
+fn looks_like_text(head: &[u8]) -> bool {
+    let mut control = 0usize;
+    for &byte in head {
+        if byte == 0 {
+            return false;
+        }
+        if byte < 0x20 && !matches!(byte, b'\n' | b'\r' | b'\t') {
+            control += 1;
+        }
+    }
+    control * 20 <= head.len()
 }
 
 fn text_from_bytes(bytes: Vec<u8>) -> Option<String> {
@@ -1019,5 +1195,55 @@ mod tests {
         let files = file_index(&[notes]);
 
         assert!(content.search("needle", 10, &files).is_empty());
+    }
+
+    #[test]
+    fn clear_removes_the_index_and_can_rebuild() {
+        let (directory, content, _config) = test_content();
+        let notes = directory.path().join("notes.txt");
+        fs::write(&notes, "needle in the haystack\n").unwrap();
+        let files = file_index(&[notes]);
+
+        content.set_enabled(true);
+        content.refresh_blocking();
+        assert_eq!(content.search("needle", 10, &files).len(), 1);
+
+        content.clear_blocking();
+        // A second clear finds no writer and must still succeed.
+        content.clear_blocking();
+        assert!(content.search("needle", 10, &files).is_empty());
+        assert!(
+            !directory.path().join("index").join(META_FILE).exists()
+                || load_meta(&directory.path().join("index")).is_some_and(|meta| meta.is_empty())
+        );
+
+        content.set_enabled(true);
+        content.refresh_blocking();
+        assert_eq!(content.search("needle", 10, &files).len(), 1);
+    }
+
+    #[test]
+    fn removing_a_root_drops_its_content() {
+        let (directory, content, config) = test_content();
+        let keep = directory.path().join("keep");
+        let drop = directory.path().join("drop");
+        fs::create_dir_all(&keep).unwrap();
+        fs::create_dir_all(&drop).unwrap();
+        let keep_file = keep.join("keep.txt");
+        let drop_file = drop.join("drop.txt");
+        fs::write(&keep_file, "keepmarker\n").unwrap();
+        fs::write(&drop_file, "dropmarker\n").unwrap();
+
+        content.set_enabled(true);
+        content.refresh_blocking();
+        let all = file_index(&[keep_file.clone(), drop_file]);
+        assert_eq!(content.search("keepmarker", 10, &all).len(), 1);
+        assert_eq!(content.search("dropmarker", 10, &all).len(), 1);
+
+        config.write().unwrap().roots = vec![keep];
+        content.refresh_blocking();
+        let remaining = file_index(&[keep_file]);
+        assert_eq!(content.search("keepmarker", 10, &remaining).len(), 1);
+        assert_eq!(content.search("dropmarker", 10, &all).len(), 0);
     }
 }

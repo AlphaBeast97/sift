@@ -15,7 +15,8 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
   index text, PDF, and modern Word, LibreOffice, PowerPoint and Excel
   documents in the background, then type `c TODO` or `in:TODO` to see ranked
   matches with a snippet. The index lives in the local cache and updates as
-  files change.
+  files change. Removing an indexed folder drops its content automatically,
+  and **Clear content index** frees the cache at any time.
 
 ## [1.3.1] - 2026-12-05
 

@@ -157,7 +157,9 @@ apps** under Search → Fullscreen to allow shortcuts there.
   by an emoji shortcode, such as `:fire` or `:heart`, to search emoji. Turn on
   **Search inside files** under Search → Results, then type `c TODO` or
   `in:TODO` to search text, PDF, and modern Word, LibreOffice, PowerPoint and
-  Excel documents and show the matching snippet.
+  Excel documents and show the matching snippet. The index is built in the
+  background and updates as files change. **Clear content index** next to the
+  setting frees its disk space and turns the setting off.
 - **Enter** opens an app or file; on a calculation, currency conversion, dice
   roll, or emoji it copies the result, closes, and pastes it into the focused
   window when there is one. Terminals get the paste shortcut they expect.
@@ -304,8 +306,10 @@ automatically.
   Content search is off by default; when turned on, it extracts text from files
   under the search roots into
   `${XDG_CACHE_HOME:-~/.cache}/sift/content-v1/`. PDF text uses `pdftotext` when
-  it is installed. The index never leaves the machine. Turning the setting off
-  stops updates and keeps the cache; delete that folder to reclaim the space.
+  it is installed. The index never leaves the machine. Removing a folder from
+  the indexed roots drops its content from the index and reclaims the space in
+  the background. Turning the setting off stops updates and keeps the cache;
+  use **Clear content index** to delete it and reclaim the space immediately.
 - App launches and repeated search choices stay in
   `~/.local/state/sift/usage.json` and never leave the machine. Picking a
   non-first app, file, or folder result twice promotes it for that query and its

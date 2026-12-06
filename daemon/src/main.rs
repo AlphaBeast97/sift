@@ -61,14 +61,15 @@ async fn main() {
     let status = StatusModel::new(manager::root_strings(&config));
     let currency = Arc::new(currency::Currency::new(currency::rates_path()));
     let config = Arc::new(RwLock::new(config));
-    let content = match content::Content::open(Arc::clone(&config), Arc::clone(&status)) {
-        Ok(content) => Some(Arc::new(content)),
-        Err(error) => {
-            eprintln!("siftd: content search unavailable: {error}");
-            status.update(|status| status.content = "unavailable".to_owned());
-            None
-        }
-    };
+    let content =
+        match content::Content::open(&options.cache, Arc::clone(&config), Arc::clone(&status)) {
+            Ok(content) => Some(Arc::new(content)),
+            Err(error) => {
+                eprintln!("siftd: content search unavailable: {error}");
+                status.update(|status| status.content = "unavailable".to_owned());
+                None
+            }
+        };
     let (commands, commands_rx) = mpsc::unbounded_channel();
     let shutdown = commands.clone();
     let service = SiftService::new(

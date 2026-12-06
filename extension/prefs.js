@@ -542,6 +542,23 @@ function reindexDaemon(window) {
         });
 }
 
+function clearContentIndex(window) {
+    Gio.DBus.session.call(BUS_NAME, BUS_PATH, BUS_IFACE, 'ClearContent',
+        null, null, Gio.DBusCallFlags.NONE, 1000, null,
+        (source, result) => {
+            try {
+                source.call_finish(result);
+                window.add_toast(new Adw.Toast({title: 'Content index cleared'}));
+            } catch (error) {
+                if (window.get_visible()) {
+                    window.add_toast(new Adw.Toast({
+                        title: `Could not clear the content index: ${error.message}`,
+                    }));
+                }
+            }
+        });
+}
+
 function setListRows(list, values, onRemove, emptyText) {
     let child = list.get_first_child();
     while (child) {
@@ -711,11 +728,23 @@ export default class SiftPreferences extends ExtensionPreferences {
         resultsGroup.add(currencyRow);
         const contentRow = new Adw.SwitchRow({
             title: 'Search inside files',
-            subtitle: 'Index text, PDF and Office documents in the background. Uses disk space; the first build can take a minute.',
+            subtitle: 'Index text, PDF and modern Office documents in the background. Uses disk space; the first build can take a minute.',
         });
         settings.bind('content-search', contentRow, 'active',
             Gio.SettingsBindFlags.DEFAULT);
         resultsGroup.add(contentRow);
+        const clearContentRow = valueRow('Clear content index',
+            'Free the disk space used by Search inside files. This turns the setting off; turn it back on to rebuild.');
+        const clearContentButton = new Gtk.Button({
+            label: 'Clear',
+            valign: Gtk.Align.CENTER,
+        });
+        clearContentButton.connect('clicked', () => {
+            settings.set_boolean('content-search', false);
+            clearContentIndex(window);
+        });
+        clearContentRow.add_suffix(clearContentButton);
+        resultsGroup.add(clearContentRow);
         behavior.add(resultsGroup);
 
         const webGroup = new Adw.PreferencesGroup({
@@ -988,7 +1017,7 @@ export default class SiftPreferences extends ExtensionPreferences {
 
         const rootsGroup = new Adw.PreferencesGroup({
             title: 'Indexed folders',
-            description: 'File and folder names under these folders are indexed. File contents are never read.',
+            description: 'File and folder names under these folders are indexed. File contents are indexed only when Search inside files is on.',
         });
         const rootsList = new Gtk.ListBox({
             selection_mode: Gtk.SelectionMode.NONE,

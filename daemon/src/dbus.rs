@@ -199,6 +199,12 @@ impl SiftService {
         }
     }
 
+    fn clear_content(&self) {
+        if let Some(content) = &self.content {
+            content.clear();
+        }
+    }
+
     fn ensure_fresh(&self) {
         let _ = self.commands.send(Command::EnsureFresh);
     }
