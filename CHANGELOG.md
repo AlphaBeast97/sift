@@ -27,6 +27,13 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
   drops its content automatically, and **Clear content index** frees the cache
   at any time.
 
+### Changed
+
+- `sift --doctor` is now a one-stop report for bug reports. It adds extension
+  and daemon versions, live index and content status, root and permission
+  checks, `pdftotext`, and recent log lines, and validates the config with
+  `siftd --check-config`.
+
 ## [1.3.1] - 2026-12-05
 
 ### Fixed

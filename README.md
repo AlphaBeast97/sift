@@ -373,8 +373,12 @@ so treat it as a trend rather than Sift's exact footprint.
 
 ## Troubleshooting
 
-- **Something looks wrong.** Run `sift --doctor`; it checks the shell version,
-  extension state, daemon, D-Bus service, config, cache and inotify limit.
+- **Something looks wrong.** Run `sift --doctor`. One report covers the shell
+  and extension versions, extension state, daemon version and status, config
+  validity, index roots, content index size and limits, `pdftotext`, cache and
+  state permissions, the inotify watch limit, and recent Sift log lines. Paste
+  the whole report into a bug report. The command exits non-zero when a check
+  fails.
 - **No file results, footer says the index is degraded.** Check whether the
   daemon runs:
 

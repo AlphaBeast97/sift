@@ -29,6 +29,7 @@ struct Options {
     config: PathBuf,
     cache: PathBuf,
     scan_delay: Duration,
+    check_config: bool,
 }
 
 #[tokio::main]
@@ -43,6 +44,26 @@ async fn main() {
     };
 
     let home = config::home_dir();
+    if options.check_config {
+        match Config::load(&options.config, &home) {
+            Ok(config) => {
+                println!(
+                    "config ok: {} roots, {} excluded folders, {} file filters, {} budget, {} entries",
+                    config.roots.len(),
+                    config.exclude_dirs.len(),
+                    config.exclude_files.len(),
+                    config.content_budget.as_str(),
+                    config.max_entries,
+                );
+            }
+            Err(error) => {
+                eprintln!("siftd: {}: {error}", options.config.display());
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
     let config = Config::load(&options.config, &home).unwrap_or_else(|error| {
         eprintln!("siftd: {error}; using defaults");
         config::default_config(&home)
@@ -189,6 +210,7 @@ fn parse_args() -> Result<Option<Options>, String> {
     let mut config = config::config_path();
     let mut cache = cache::cache_path();
     let mut scan_delay = Duration::ZERO;
+    let mut check_config = false;
 
     while let Some(argument) = args.next() {
         match argument.as_str() {
@@ -196,6 +218,7 @@ fn parse_args() -> Result<Option<Options>, String> {
                 println!("siftd {}", env!("CARGO_PKG_VERSION"));
                 return Ok(None);
             }
+            "--check-config" => check_config = true,
             "--config" => config = PathBuf::from(next_value(&mut args, "--config")?),
             "--cache" => cache = PathBuf::from(next_value(&mut args, "--cache")?),
             "--scan-delay-ms" => {
@@ -213,6 +236,7 @@ fn parse_args() -> Result<Option<Options>, String> {
         config,
         cache,
         scan_delay,
+        check_config,
     }))
 }
 
