@@ -159,10 +159,7 @@ impl Content {
         let reset = meta.is_none() && reader.searcher().num_docs() > 0;
         let meta = meta.unwrap_or_default();
         let content_bytes = meta.values().map(|entry| entry.text_bytes).sum();
-        let content_files = meta
-            .values()
-            .filter(|entry| entry.text_bytes > 0)
-            .count();
+        let content_files = meta.values().filter(|entry| entry.text_bytes > 0).count();
         let enabled = Arc::new(AtomicBool::new(false));
         let (jobs, receiver) = mpsc::channel();
         let worker = Worker {
@@ -386,8 +383,13 @@ impl Worker {
         let config = self.config.read().unwrap().clone();
         let filter = file_filter(&config);
         let (max_text, max_files) = config.content_budget.limits();
-        let mut budget_full =
-            !has_room(self.content_bytes, self.content_files, max_text, max_files, 0);
+        let mut budget_full = !has_room(
+            self.content_bytes,
+            self.content_files,
+            max_text,
+            max_files,
+            0,
+        );
         let mut seen = HashSet::new();
         let mut work = 0usize;
         let mut removed = 0usize;
@@ -604,12 +606,7 @@ impl Worker {
         })
     }
 
-    fn index_file(
-        &mut self,
-        path: &Path,
-        metadata: &fs::Metadata,
-        limits: (u64, usize),
-    ) -> bool {
+    fn index_file(&mut self, path: &Path, metadata: &fs::Metadata, limits: (u64, usize)) -> bool {
         // Without the extractor a PDF must stay pending so installing
         // pdftotext later picks it up on the next refresh.
         if is_pdf(path) && !pdftotext_available() {
@@ -1529,7 +1526,11 @@ mod tests {
         let files = file_index(&[notes.clone(), log]);
         assert_eq!(content.search("dropmarker", 10, &files).len(), 1);
 
-        config.write().unwrap().exclude_files.push("*.log".to_owned());
+        config
+            .write()
+            .unwrap()
+            .exclude_files
+            .push("*.log".to_owned());
         content.refresh_blocking();
         assert_eq!(content.search("dropmarker", 10, &files).len(), 0);
         assert_eq!(content.search("keepmarker", 10, &files).len(), 1);
@@ -1563,7 +1564,11 @@ mod tests {
         assert_eq!(status.content_limit_files, 100_000);
         assert!(!status.content_truncated);
 
-        config.write().unwrap().exclude_files.push("*.log".to_owned());
+        config
+            .write()
+            .unwrap()
+            .exclude_files
+            .push("*.log".to_owned());
         content.refresh_blocking();
         let status = content.status.snapshot();
         assert_eq!(status.content_files, 1);
