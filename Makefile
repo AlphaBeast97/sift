@@ -3,7 +3,7 @@ SCHEMA := schemas/org.gnome.shell.extensions.sift.gschema.xml
 PREFIX ?= $(HOME)/.local
 VERSION ?= $(shell sed -n 's/.*"version-name": "\([^"]*\)".*/\1/p' extension/metadata.json)
 
-.PHONY: test test-gjs test-rust test-schema test-release test-lifecycle test-shell check-pack ci-image test-shell-container lint build daemon daemon-debug extension perf resources
+.PHONY: test test-gjs test-rust test-schema test-release test-lifecycle test-shell check-pack ci-image test-shell-container lint build daemon daemon-debug extension perf perf-views resources
 
 test-gjs:
 	gjs -m extension/tests/unit/all.js
@@ -46,6 +46,10 @@ test-shell: build
 perf: extension
 	cargo test --release --manifest-path daemon/Cargo.toml benchmark_query_latency -- --ignored --nocapture
 	SIFT_SCRIPT="$(CURDIR)/tools/perf/shell.js" tools/test/run-shell-test.sh
+
+# Frame intervals for opens and view switches; relative numbers, not GPU time.
+perf-views: extension
+	SIFT_SCRIPT="$(CURDIR)/tools/perf/view-switch.js" tools/test/run-shell-test.sh
 
 # Measures shell resource use for the release notes.
 resources: extension
