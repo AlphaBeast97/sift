@@ -3,7 +3,10 @@ SCHEMA := schemas/org.gnome.shell.extensions.sift.gschema.xml
 PREFIX ?= $(HOME)/.local
 VERSION ?= $(shell sed -n 's/.*"version-name": "\([^"]*\)".*/\1/p' extension/metadata.json)
 
-.PHONY: test test-gjs test-rust test-schema test-release test-lifecycle test-shell check-pack ci-image test-shell-container lint build daemon daemon-debug extension perf perf-views resources
+.PHONY: test test-fmt test-gjs test-rust test-schema test-release test-lifecycle test-shell check-pack ci-image test-shell-container lint build daemon daemon-debug extension perf perf-views resources
+
+test-fmt:
+	cargo fmt --manifest-path daemon/Cargo.toml --check
 
 test-gjs:
 	gjs -m extension/tests/unit/all.js
@@ -77,7 +80,7 @@ test-shell-container:
 check-pack: extension
 	python3 tools/test/check_pack.py
 
-test: test-gjs test-schema test-rust test-lifecycle test-release lint
+test: test-gjs test-schema test-rust test-fmt test-lifecycle test-release lint
 
 .PHONY: release release-artifacts install prefs uninstall packages
 
