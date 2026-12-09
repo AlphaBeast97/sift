@@ -7,36 +7,32 @@ All notable changes to Sift are recorded here. The format follows
 Query timings are the median of 100 runs over a synthetic 250,000-entry index,
 measured with `make perf` on GNOME Shell 51. Lower is better.
 
-## [Unreleased]
-
-### Fixed
-
-- Sift now restarts the search daemon automatically after it is stopped, and
-  disabling the extension stops the daemon instead of leaving it running.
+## [1.4.0] - 2026-12-09
 
 ### Added
 
-- Content search: turn on **Search inside files** under Search → File contents to
-  index text, PDF, and modern Word, LibreOffice, PowerPoint and Excel
-  documents in the background, then type `c TODO` or `in:TODO` to see ranked
-  matches with a snippet. The index lives in the local cache and updates as
-  files change. Generated folders, binary files, and junk or secret filenames
-  are skipped, each file is capped at 2 MB of text, and the total index is
-  bounded by a Light, Balanced, or Deep preset under Files → Content search.
-  **Ignore file types** adds your own patterns. Removing an indexed folder
-  drops its content automatically, and **Clear content index** frees the cache
-  at any time.
+- Search inside files. Turn on **Search inside files** under Search → File
+  contents to index text, PDF, and modern Office documents in the background,
+  then type `c TODO` or `in:TODO` for ranked matches with a snippet. The index
+  stays local, updates as files change, skips generated, binary, and sensitive
+  files, and is bounded by a Light, Balanced, or Deep budget. Add your own
+  ignore patterns or clear the index at any time.
 
 ### Changed
 
-- `sift --doctor` is now a one-stop report for bug reports. It adds extension
-  and daemon versions, live index and content status, root and permission
-  checks, `pdftotext`, and recent log lines, and validates the config with
-  `siftd --check-config`.
-- Preferences have a clearer hierarchy: glass, brightness and motion are
-  separate sections, file-content settings and shortcuts have their own groups,
-  and the Files page now shows live name and content index status with a
-  refresh button. The help text covers content search and its limits.
+- `sift --doctor` is a full diagnostic report: extension and daemon versions,
+  live index and content status, permissions, `pdftotext`, config validation,
+  and recent log lines.
+- Preferences are grouped into glass, brightness, motion, files, content, and
+  shortcuts. The Files page shows live name and content index status.
+
+### Fixed
+
+- Sift restarts the search daemon automatically after it stops, and disabling
+  the extension stops the daemon instead of leaving it running.
+- Opening Sift and switching views is smoother: hidden views are prepared
+  before the animation, footer hints are cached, the grid no longer animates a
+  page jump on open, and the workspace rebuilds previews while hidden.
 
 ## [1.3.1] - 2026-12-05
 
