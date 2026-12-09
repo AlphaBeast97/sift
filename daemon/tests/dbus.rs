@@ -130,7 +130,16 @@ async fn cold_start_query_reindex_quit_and_second_instance() {
     wait_for_status(&proxy, "\"state\":\"ready\"").await;
     let warm: String = proxy.call("Query", &("report", 10u32)).await.unwrap();
     assert!(warm.contains("report.pdf"));
-    assert!(cache.exists(), "ready scan writes the cache");
+    // The scan reports ready before the cache write finishes; wait for it
+    // instead of assuming both happen in the same instant.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !cache.exists() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "ready scan writes the cache"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
     let json: serde_json::Value = serde_json::from_str(&warm).unwrap();
     assert!(json["files"].is_array(), "files is an array");
     assert!(json.get("calc").is_none(), "calc is omitted when absent");
