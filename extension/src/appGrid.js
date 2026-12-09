@@ -67,6 +67,7 @@ export const AppGrid = GObject.registerClass(
             this._records = [];
             this._tiles = [];
             this._selected = 0;
+            this._highlighted = -1;
             this._columns = 6;
             this._rows = 4;
             this._dirty = true;
@@ -329,7 +330,7 @@ export const AppGrid = GObject.registerClass(
 
             this._selected = 0;
             this._layout();
-            this._applySelection();
+            this._applySelection(false);
         }
 
         close() {
@@ -338,6 +339,7 @@ export const AppGrid = GObject.registerClass(
                 this._needsBuild = true;
             }
             this._tiles[this._selected]?.setForcedHighlight(false);
+            this._highlighted = -1;
             this._endDrag();
             this._folderView.close(true);
         }
@@ -796,7 +798,7 @@ export const AppGrid = GObject.registerClass(
             this._snapLayout();
             this._layout();
             this._syncPages();
-            this._applySelection();
+            this._applySelection(false);
 
             if (this._buildIndex < this._records.length)
                 return GLib.SOURCE_CONTINUE;
@@ -905,7 +907,7 @@ export const AppGrid = GObject.registerClass(
             this._snapLayout();
             this._layout();
             this._syncPages();
-            this._applySelection();
+            this._applySelection(false);
         }
 
         _cancelChunks() {
@@ -1004,12 +1006,15 @@ export const AppGrid = GObject.registerClass(
             this._grid.layout_manager._shouldEaseItems = false;
         }
 
-        _applySelection() {
-            for (let i = 0; i < this._tiles.length; i++)
-                this._tiles[i].setForcedHighlight(i === this._selected);
+        _applySelection(animate = true) {
+            if (this._highlighted >= 0 &&
+                this._highlighted !== this._selected)
+                this._tiles[this._highlighted]?.setForcedHighlight(false);
+            this._tiles[this._selected]?.setForcedHighlight(true);
+            this._highlighted = this._selected;
 
             const pageSize = this._columns * this._rows;
-            this.goToPage(Math.floor(this._selected / pageSize));
+            this.goToPage(Math.floor(this._selected / pageSize), animate);
         }
 
         _syncPages() {

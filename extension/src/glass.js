@@ -277,17 +277,23 @@ export class GlassPanel {
         if (!rect)
             return;
 
+        const previous = this._rect;
         this._rect = rect;
         if (!this._shape)
             return;
 
-        this._shape.set_size(rect.width, rect.height);
-        this._frame.set_position(-GLASS_PAD, -GLASS_PAD);
-        this._frame.set_size(rect.width + 2 * GLASS_PAD,
-            rect.height + 2 * GLASS_PAD);
-        this._layers.set_size(rect.width + 2 * GLASS_PAD,
-            rect.height + 2 * GLASS_PAD);
-        this._updateUniforms();
+        // Open-from-closed moves without changing size; resizing the blur
+        // texture and every clone for the same rectangle costs a frame.
+        if (!previous || previous.width !== rect.width ||
+            previous.height !== rect.height) {
+            this._shape.set_size(rect.width, rect.height);
+            this._frame.set_position(-GLASS_PAD, -GLASS_PAD);
+            this._frame.set_size(rect.width + 2 * GLASS_PAD,
+                rect.height + 2 * GLASS_PAD);
+            this._layers.set_size(rect.width + 2 * GLASS_PAD,
+                rect.height + 2 * GLASS_PAD);
+            this._updateUniforms();
+        }
 
         if (!this._open)
             return;

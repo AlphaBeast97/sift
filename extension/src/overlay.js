@@ -40,6 +40,7 @@ const QUERY_DEBOUNCE_MS = 40;
 const MIN_QUERY_LENGTH = 2;
 const FILE_QUERY_LIMIT = 20;
 const PREWARM_DELAY_MS = 100;
+const VIEW_WARM_MS = 300;
 const GLASS_KEYS = new Set([
     'glass-brightness', 'glass-light-brightness', 'glass-mode',
     'glass-style', 'glass-radius', 'glass-blur', 'animations',
@@ -124,6 +125,8 @@ export const SiftOverlay = GObject.registerClass({
         this._prewarmLaterId = 0;
         this._prewarmFrames = 0;
         this._prewarmPhase = 0;
+        this._warmId = 0;
+        this._warmLaterId = 0;
         this._afterClose = null;
         this._themeId = 0;
 
@@ -275,6 +278,7 @@ export const SiftOverlay = GObject.registerClass({
             onActivateWorkspace: workspace =>
                 this._activateWorkspace(workspace),
             onActivateWindow: window => this._activateWindow(window),
+            onRebuilt: () => this._scheduleViewWarm(),
         });
         this._gridView.add_child(this._workspaceView);
 
@@ -296,6 +300,7 @@ export const SiftOverlay = GObject.registerClass({
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
+        this._footerHintRows = new Map();
         footer.add_child(this._footerHints);
         footer.add_child(this._statusLabel);
 
@@ -314,7 +319,9 @@ export const SiftOverlay = GObject.registerClass({
         this._motion = new SpringDriver(this._panel, Object.values(this._springs),
             () => this._onMotionFrame());
 
-        this._setFooterHints(FOOTER_HINTS.search);
+        for (const hints of [FOOTER_HINTS.grid, FOOTER_HINTS.workspace,
+            FOOTER_HINTS.search])
+            this._setFooterHints(hints);
         this._syncFooter();
         Main.layoutManager.addChrome(this);
 
@@ -762,6 +769,7 @@ export const SiftOverlay = GObject.registerClass({
 
         this._setPanelRectInstant(gridRect);
         this._gridView.visible = true;
+        this._grid.visible = true;
         this._workspaceView.visible = false;
         this._grid.open();
         this._glass?.setRect(gridRect);
@@ -779,9 +787,12 @@ export const SiftOverlay = GObject.registerClass({
 
                 if (this._prewarmPhase === 0) {
                     // Paint the workspace at its own size, on top of the grid.
+                    // The grid view has to stay visible: the workspace is its
+                    // child, and a hidden parent paints neither view.
                     this._prewarmPhase = 1;
                     this._prewarmFrames = 0;
-                    this._gridView.visible = false;
+                    this._gridView.visible = true;
+                    this._grid.visible = false;
                     this._workspaceView.visible = true;
                     this._setPanelRectInstant(workspaceRect);
                     this._workspaceView.prewarm();
@@ -794,6 +805,7 @@ export const SiftOverlay = GObject.registerClass({
                     this._prewarmPhase = 2;
                     this._prewarmFrames = 0;
                     this._workspaceView.visible = false;
+                    this._grid.visible = true;
                     this._gridView.visible = true;
                     this._setPanelRectInstant(gridRect);
                     return GLib.SOURCE_CONTINUE;
@@ -951,16 +963,33 @@ export const SiftOverlay = GObject.registerClass({
             this._glass?.setRect(this._panelRect());
             this._glass?.open();
             this._openFade = true;
-            this.ease({
-                opacity: 255,
-                duration: OPEN_FADE_MS,
-                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-                onComplete: () => {
-                    this._openFade = false;
-                    this._finishOpening();
-                },
-            });
-            this._springTo(target);
+
+            // The stage allocates a freshly shown actor on its first paint, so
+            // warming here would be undone. Paint one invisible frame first,
+            // then allocate the hidden views before the spring starts; their
+            // first reveal otherwise costs a full layout mid-switch.
+            let frames = 0;
+            this._warmLaterId = global.compositor.get_laters().add(
+                Meta.LaterType.BEFORE_REDRAW, () => {
+                    if (++frames < 2)
+                        return GLib.SOURCE_CONTINUE;
+                    this._warmLaterId = 0;
+                    if (this._state !== 'opening')
+                        return GLib.SOURCE_REMOVE;
+
+                    this._warmViewsNow();
+                    this.ease({
+                        opacity: 255,
+                        duration: OPEN_FADE_MS,
+                        mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                        onComplete: () => {
+                            this._openFade = false;
+                            this._finishOpening();
+                        },
+                    });
+                    this._springTo(target);
+                    return GLib.SOURCE_REMOVE;
+                });
         }
 
         this._entry.clutter_text.grab_key_focus();
@@ -975,6 +1004,10 @@ export const SiftOverlay = GObject.registerClass({
 
         this._state = 'closing';
         this._afterClose = then;
+        if (this._warmLaterId) {
+            global.compositor.get_laters().remove(this._warmLaterId);
+            this._warmLaterId = 0;
+        }
         this._motion.stop();
         if (this._grab) {
             const grab = this._grab;
@@ -1025,6 +1058,14 @@ export const SiftOverlay = GObject.registerClass({
         this._revealPending = false;
         this._viewToken++;
         this._state = 'closed';
+        if (this._warmId) {
+            GLib.source_remove(this._warmId);
+            this._warmId = 0;
+        }
+        if (this._warmLaterId) {
+            global.compositor.get_laters().remove(this._warmLaterId);
+            this._warmLaterId = 0;
+        }
         this.visible = false;
         this._glass?.close();
         this._grid?.close();
@@ -1203,6 +1244,14 @@ export const SiftOverlay = GObject.registerClass({
         if (this._prewarmId) {
             GLib.source_remove(this._prewarmId);
             this._prewarmId = 0;
+        }
+        if (this._warmId) {
+            GLib.source_remove(this._warmId);
+            this._warmId = 0;
+        }
+        if (this._warmLaterId) {
+            global.compositor.get_laters().remove(this._warmLaterId);
+            this._warmLaterId = 0;
         }
         if (this._prewarmLaterId) {
             global.compositor.get_laters().remove(this._prewarmLaterId);
@@ -1674,28 +1723,37 @@ export const SiftOverlay = GObject.registerClass({
             : workspace ? FOOTER_HINTS.workspace : FOOTER_HINTS.search);
         this._syncEmptyState();
         this._syncFooter();
+        this._scheduleViewWarm();
     }
 
     _setFooterHints(hints) {
-        for (const child of this._footerHints.get_children())
-            child.destroy();
+        let rows = this._footerHintRows.get(hints);
+        if (!rows) {
+            rows = [];
+            for (const [key, action] of hints) {
+                const item = new St.BoxLayout({
+                    style_class: 'sift-footer-item',
+                    y_align: Clutter.ActorAlign.CENTER,
+                });
+                item.add_child(new St.Label({
+                    style_class: 'sift-footer-key',
+                    text: key,
+                    y_align: Clutter.ActorAlign.CENTER,
+                }));
+                item.add_child(new St.Label({
+                    style_class: 'sift-footer-action',
+                    text: action,
+                    y_align: Clutter.ActorAlign.CENTER,
+                }));
+                rows.push(item);
+                this._footerHints.add_child(item);
+            }
+            this._footerHintRows.set(hints, rows);
+        }
 
-        for (const [key, action] of hints) {
-            const item = new St.BoxLayout({
-                style_class: 'sift-footer-item',
-                y_align: Clutter.ActorAlign.CENTER,
-            });
-            item.add_child(new St.Label({
-                style_class: 'sift-footer-key',
-                text: key,
-                y_align: Clutter.ActorAlign.CENTER,
-            }));
-            item.add_child(new St.Label({
-                style_class: 'sift-footer-action',
-                text: action,
-                y_align: Clutter.ActorAlign.CENTER,
-            }));
-            this._footerHints.add_child(item);
+        for (const [key, list] of this._footerHintRows) {
+            for (const row of list)
+                row.visible = key === hints;
         }
     }
 
@@ -1764,17 +1822,26 @@ export const SiftOverlay = GObject.registerClass({
         this._content.set_size(width, height);
 
         const gridHeight = Math.max(0, height - 92);
-        const viewWidth = Math.max(0, width - 16);
-        const viewHeight = Math.max(0, gridHeight - 8);
         this._gridView.set_size(width, gridHeight);
-        this._grid.set_position(8, 0);
-        this._grid.set_size(viewWidth, viewHeight);
-        this._grid.syncSize();
-        // The workspace view shares the grid viewport, so its cards can never
-        // push the footer out of the panel.
-        this._workspaceView.set_position(8, 0);
-        this._workspaceView.set_size(viewWidth, viewHeight);
-        this._workspaceView.syncSize();
+
+        // Both views keep their own target size and are clipped by the grid
+        // viewport. Resizing the hidden app grid to the search width reflows
+        // every tile, and the switch that reveals it pays for that again.
+        const viewSize = rect => ({
+            width: Math.max(0, rect.width - 16),
+            height: Math.max(0, rect.height - 92 - 8),
+        });
+        for (const [view, rect] of [
+            [this._grid, this._targetRect('grid')],
+            [this._workspaceView, this._targetRect('workspace')],
+        ]) {
+            if (!rect)
+                continue;
+            const size = viewSize(rect);
+            view.set_position(8, 0);
+            view.set_size(size.width, size.height);
+            view.syncSize();
+        }
     }
 
     _seedSprings(rect) {
@@ -1864,6 +1931,45 @@ export const SiftOverlay = GObject.registerClass({
         if (this._state !== 'opening' || this._openFade || !this._motionDone)
             return;
         this._state = 'open';
+        this._scheduleViewWarm();
+    }
+
+    // The first reveal of a hidden view costs a full allocation (~20 ms here)
+    // and lands in the middle of a switch. Show each hidden view for one
+    // hidden frame at idle so the next switch only pays for paint.
+    _scheduleViewWarm() {
+        if (this._warmId || this._destroyed)
+            return;
+        this._warmId = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE,
+            VIEW_WARM_MS, () => {
+                this._warmId = 0;
+                if (this._destroyed)
+                    return GLib.SOURCE_REMOVE;
+                if (!this.visible || this._state !== 'open' || this.animating) {
+                    if (this.visible && this._state === 'open')
+                        this._scheduleViewWarm();
+                    return GLib.SOURCE_REMOVE;
+                }
+
+                this._warmViewsNow();
+                return GLib.SOURCE_REMOVE;
+            });
+    }
+
+    _warmViewsNow() {
+        this._gridView.visible = true;
+        this._warmView(this._grid);
+        this._warmView(this._workspaceView);
+        this._gridView.visible = this._view !== 'search';
+    }
+
+    _warmView(view) {
+        if (!view || view.visible)
+            return;
+        view.opacity = 0;
+        view.visible = true;
+        view.visible = false;
+        view.opacity = 255;
     }
 
     _setPanelRectInstant(rect) {

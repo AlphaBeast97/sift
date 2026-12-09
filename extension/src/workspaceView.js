@@ -31,6 +31,9 @@ const DRAG_MAX_SIZE = 240;
 const DROP_EDGE = 24;
 const AUTO_SCROLL_MARGIN = 48;
 const AUTO_SCROLL_STEP = 10;
+// Signals only mark the hidden cards dirty; rebuild them while nothing is
+// animating so a later open never rebuilds in the middle of its spring.
+const HIDDEN_REBUILD_MS = 750;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -38,7 +41,11 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 // every window on it, whichever monitor the window is on.
 export const WorkspaceView = GObject.registerClass(
     class WorkspaceView extends St.Widget {
-        _init({onActivateWorkspace = null, onActivateWindow = null} = {}) {
+        _init({
+            onActivateWorkspace = null,
+            onActivateWindow = null,
+            onRebuilt = null,
+        } = {}) {
             super._init({
                 style_class: 'sift-workspace-view',
                 visible: false,
@@ -48,6 +55,7 @@ export const WorkspaceView = GObject.registerClass(
 
             this._onActivateWorkspace = onActivateWorkspace;
             this._onActivateWindow = onActivateWindow;
+            this._onRebuilt = onRebuilt;
             this._cards = [];
             this._selected = 0;
             this._selectedWindow = -1;
@@ -121,6 +129,12 @@ export const WorkspaceView = GObject.registerClass(
         open() {
             this._open = true;
             this._connectSignals();
+            // A hidden rebuild may still be pending; the open path below
+            // rebuilds if needed and the timer must not swallow later signals.
+            if (this._reloadId) {
+                GLib.source_remove(this._reloadId);
+                this._reloadId = 0;
+            }
             if (this._prewarmed && this._cards.length > 0) {
                 this._prewarmed = false;
                 // The prewarm deliberately skips pruning; do it on the first
@@ -171,6 +185,8 @@ export const WorkspaceView = GObject.registerClass(
                 return;
             }
             this._prewarmed = true;
+            if (this._dirty)
+                this._scheduleHiddenRebuild();
         }
 
         syncSize() {
@@ -459,6 +475,7 @@ export const WorkspaceView = GObject.registerClass(
             this._selectedWindow = -1;
             this._applyFilter();
             this._layout();
+            this._onRebuilt?.();
         }
 
         // Minimized windows stay on their workspace card. Their actor is 0x0
@@ -1147,12 +1164,17 @@ export const WorkspaceView = GObject.registerClass(
         }
 
         _scheduleReload(delay = 0) {
+            if (this._pruning)
+                return;
+
             if (!this._open) {
-                if (this._prewarmed)
-                    this._dirty = true;
+                if (!this._prewarmed)
+                    return;
+                this._dirty = true;
+                this._scheduleHiddenRebuild();
                 return;
             }
-            if (this._reloadId || this._pruning)
+            if (this._reloadId)
                 return;
 
             const reload = () => {
@@ -1165,6 +1187,18 @@ export const WorkspaceView = GObject.registerClass(
             this._reloadId = delay > 0
                 ? GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, delay, reload)
                 : GLib.idle_add_once(GLib.PRIORITY_DEFAULT, reload);
+        }
+
+        _scheduleHiddenRebuild() {
+            if (this._reloadId || !this._dirty)
+                return;
+
+            this._reloadId = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT_IDLE,
+                HIDDEN_REBUILD_MS, () => {
+                    this._reloadId = 0;
+                    if (!this._open && this._prewarmed && this._dirty)
+                        this._rebuild();
+                });
         }
 
         _clear() {
