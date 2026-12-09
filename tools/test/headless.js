@@ -1072,6 +1072,50 @@ export async function run() {
     const beforeWindows = new Set(
         global.get_window_actors().map(actor => actor.meta_window));
     assert(api.workspaceView._prewarmed, 'the workspace cards are prewarmed');
+
+    // A hidden prewarm refresh must not close empty workspaces. Fixed mode is
+    // the sharpest check: GNOME keeps fixed workspaces, so only Sift could
+    // remove one.
+    const mutterSettings = new Gio.Settings({schema_id: 'org.gnome.mutter'});
+    const wmSettings = new Gio.Settings({
+        schema_id: 'org.gnome.desktop.wm.preferences',
+    });
+    const wasDynamic = mutterSettings.get_boolean('dynamic-workspaces');
+    const fixedCount = wmSettings.get_int('num-workspaces');
+    mutterSettings.set_boolean('dynamic-workspaces', false);
+    wmSettings.set_int('num-workspaces', 4);
+    await waitFor(() => wsManager.n_workspaces === 4,
+        'the fixed workspaces are set up', 2000);
+
+    await Scripting.createTestWindow({width: 300, height: 200});
+    await Scripting.waitTestWindows();
+    await Scripting.waitLeisure();
+    if (api.workspaceView._reloadId) {
+        GLib.source_remove(api.workspaceView._reloadId);
+        api.workspaceView._reloadId = 0;
+    }
+    api.workspaceView._dirty = true;
+    api.workspaceView._scheduleHiddenRebuild();
+    await waitFor(() => !api.workspaceView._dirty,
+        'the hidden workspace cards rebuild', 2000);
+    assert(wsManager.n_workspaces === 4,
+        'prewarming keeps every fixed workspace');
+
+    await Scripting.destroyTestWindows();
+    await Scripting.waitLeisure();
+    mutterSettings.set_boolean('dynamic-workspaces', wasDynamic);
+    wmSettings.set_int('num-workspaces', fixedCount);
+    if (api.workspaceView._reloadId) {
+        GLib.source_remove(api.workspaceView._reloadId);
+        api.workspaceView._reloadId = 0;
+    }
+    api.workspaceView._dirty = false;
+    while (wsManager.n_workspaces > originalWorkspaces) {
+        wsManager.remove_workspace(
+            wsManager.get_workspace_by_index(wsManager.n_workspaces - 1),
+            global.get_current_time());
+    }
+
     await Scripting.createTestWindow({width: 480, height: 320});
     api.overlay.open('workspace');
     await waitFor(() => api.overlay.visible && api.overlay.view === 'workspace',

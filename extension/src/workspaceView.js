@@ -1196,8 +1196,10 @@ export const WorkspaceView = GObject.registerClass(
             this._reloadId = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT_IDLE,
                 HIDDEN_REBUILD_MS, () => {
                     this._reloadId = 0;
+                    // Hidden refreshes keep the user's empty workspaces; a
+                    // real open still prunes.
                     if (!this._open && this._prewarmed && this._dirty)
-                        this._rebuild();
+                        this._rebuild(null, false);
                 });
         }
 
