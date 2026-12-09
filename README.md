@@ -342,30 +342,40 @@ automatically.
 
 Measured with `make perf` on an Intel i5-8365U and GNOME Shell 51.1. The daemon
 numbers are the median of 100 queries over a synthetic 250,000-entry index. The
-shell numbers come from the headless harness at 1280x720 with 91 installed apps.
+shell numbers come from the headless harness at 1280x720 with 92 installed apps.
 Re-run the command on your machine; these are measurements, not estimates.
 
 | Daemon query | p50 | p95 |
 | --- | --- | --- |
-| Exact file name | 1.6ms | 2.1ms |
-| Broad prefix (`file-24`, nearly every entry matches) | 8.7ms | 13.8ms |
-| Fuzzy | 1.8ms | 1.9ms |
-| Multi-word | 2.4ms | 4.1ms |
+| Exact file name | 1.8ms | 3.0ms |
+| Broad prefix (`file-24`, nearly every entry matches) | 8.7ms | 13.0ms |
+| Fuzzy | 2.0ms | 3.1ms |
+| Multi-word | 2.4ms | 4.5ms |
 
 | Extension path | Time |
 | --- | --- |
-| Enable (disable to active) | 28.1ms |
-| First app snapshot, 91 apps | 0.2ms |
+| Enable (disable to active) | 39.8ms |
+| First app snapshot, 92 apps | 0.2ms |
 | Cached app snapshot | 0.1ms |
 | App search, exact name | 0.1ms |
-| Warm search open | 3.1ms |
-| Typing an exact app name | 0.8ms |
+| Warm search open | 4.9ms |
+| Typing an exact app name | 0.7ms |
 | First app-grid open, max frame | 17.0ms |
-| Prewarmed app-grid open | 22.3ms |
+| First app-grid open, p95 frame | 16.8ms |
+| First app-grid open, `open()` | 54.4ms |
+| Prewarmed app-grid open | 33.7ms |
 
 `make perf` rebuilds the extension zip, runs the release Rust benchmark, and
-runs the headless shell benchmark; it prints both tables. Grid details and the
-one-time first-tile allocation are in `docs/perf/app-grid.md`.
+runs the headless shell benchmark; it prints both tables.
+
+`make perf-views` measures opens and view switches frame by frame at glass blur
+100%, 50%, and 0%. p50 stays at 16.7ms across search, grid, and workspace
+transitions at every blur setting. Opens still block the main loop while the
+overlay is transparent (workspace 9-29ms, grid 40-72ms), and some transitions
+keep a few isolated first-paint or commit frames; no transition has sustained
+jank. The
+numbers are relative: the headless `FrameMeter` samples the main loop before
+each redraw, so it does not see compositor or GPU blur cost.
 
 Each release runs `make resources` on GNOME Shell 51 and includes the resulting
 table in its release notes. Shell RSS is the whole headless GNOME Shell process,
