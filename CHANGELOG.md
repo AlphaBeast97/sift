@@ -9,6 +9,25 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ## [Unreleased]
 
+### Fixed
+
+- A configured root that cannot be read right now (unplugged drive, automount
+  not ready) no longer wipes the name index, the on-disk cache, or indexed
+  file contents; the previous results stay searchable and the scan retries
+  once the root is readable again.
+- An invalid daemon config now fails at startup with the error instead of
+  silently falling back to indexing the whole home directory.
+- Files whose text extraction failed (busy disk, corrupt archive, missing
+  `pdftotext`) are retried on the next refresh instead of being recorded as
+  permanently empty; installing `pdftotext` no longer needs a daemon restart.
+- Large folders dropped into a watched root are indexed in one pass instead
+  of one sorted insertion per file, and a folder replaced by an atomic rename
+  no longer leaves stale children searchable or goes unwatched.
+- Slow content searches no longer trip the client's 500 ms timeout and block
+  all queries for 5 seconds.
+- Empty workspaces are no longer deleted when GNOME uses a fixed workspace
+  count, and the keyboard selection is visible again in light and clear glass.
+
 ### Changed
 
 - Content search limits loosened: PDFs up to 100 MB and Office documents up to
