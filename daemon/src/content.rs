@@ -387,7 +387,6 @@ impl Worker {
                 continue;
             }
             let mut builder = index::walk_builder(&config, root, root, true);
-            builder.threads(2);
             for entry in builder.build().flatten() {
                 if !self.enabled.load(Ordering::SeqCst) {
                     if self.persist(work) {
