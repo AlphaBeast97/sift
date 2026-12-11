@@ -381,6 +381,7 @@ impl Worker {
         }
 
         let config = self.config.read().unwrap().clone();
+        let unavailable = index::unavailable_roots(&config);
         let filter = file_filter(&config);
         let (max_text, max_files) = config.content_budget.limits();
         let mut budget_full = !has_room(
@@ -395,6 +396,9 @@ impl Worker {
         let mut removed = 0usize;
 
         for root in &config.roots {
+            if unavailable.contains(root) {
+                continue;
+            }
             let mut builder = index::walk_builder(&config, root, root, true);
             builder.threads(2);
             for entry in builder.build().flatten() {
@@ -448,7 +452,9 @@ impl Worker {
         let stale: Vec<PathBuf> = self
             .meta
             .keys()
-            .filter(|path| !seen.contains(*path))
+            .filter(|path| {
+                !seen.contains(*path) && !unavailable.iter().any(|root| path.starts_with(root))
+            })
             .cloned()
             .collect();
         for path in stale {
@@ -1430,6 +1436,26 @@ mod tests {
 
         assert_eq!(content.search("inside", 10, &files).len(), 1);
         assert_eq!(content.search("docx", 10, &files).len(), 1);
+    }
+
+    #[test]
+    fn keeps_content_for_an_unreadable_root() {
+        let (directory, content, config) = test_content();
+        let root = directory.path().join("mounted");
+        fs::create_dir_all(&root).unwrap();
+        let notes = root.join("notes.txt");
+        fs::write(&notes, "keepmarker\n").unwrap();
+        config.write().unwrap().roots = vec![root.clone()];
+
+        content.set_enabled(true);
+        content.refresh_blocking();
+        let files = file_index(&[notes]);
+        assert_eq!(content.search("keepmarker", 10, &files).len(), 1);
+
+        // The same root is still configured but no longer readable.
+        fs::rename(&root, directory.path().join("gone")).unwrap();
+        content.refresh_blocking();
+        assert_eq!(content.search("keepmarker", 10, &files).len(), 1);
     }
 
     #[test]

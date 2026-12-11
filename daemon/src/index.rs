@@ -25,6 +25,9 @@ pub struct Entry {
 pub struct ScanResult {
     pub entries: Vec<Entry>,
     pub truncated: bool,
+    // Roots that could not be opened. The caller keeps the previous snapshot
+    // instead of pruning entries for a disk that is merely not mounted yet.
+    pub unavailable: Vec<PathBuf>,
 }
 
 pub struct Index {
@@ -260,6 +263,18 @@ pub(crate) fn containing_root<'a>(roots: &'a [PathBuf], path: &Path) -> Option<&
         .map(PathBuf::as_path)
 }
 
+/// Roots that cannot be opened right now (unplugged drive, automount not ready,
+/// EACCES). Callers keep entries for these roots instead of treating them as
+/// deleted.
+pub(crate) fn unavailable_roots(config: &Config) -> Vec<PathBuf> {
+    config
+        .roots
+        .iter()
+        .filter(|root| std::fs::read_dir(root).is_err())
+        .cloned()
+        .collect()
+}
+
 pub(crate) fn is_indexable(config: &Config, root: &Path, path: &Path, is_dir: bool) -> bool {
     let Ok(relative) = path.strip_prefix(root) else {
         return false;
@@ -366,6 +381,15 @@ fn walk_subtree(config: &Config, root: &Path, path: &Path, limit: usize) -> Vec<
 }
 
 pub fn scan(config: &Config, cancel: &AtomicBool, progress: &AtomicUsize) -> ScanResult {
+    let unavailable = unavailable_roots(config);
+    if !unavailable.is_empty() {
+        return ScanResult {
+            entries: Vec::new(),
+            truncated: false,
+            unavailable,
+        };
+    }
+
     let entries = Mutex::new(Vec::new());
     let truncated = AtomicBool::new(false);
     let cap = config.max_entries;
@@ -440,11 +464,16 @@ pub fn scan(config: &Config, cancel: &AtomicBool, progress: &AtomicUsize) -> Sca
         return ScanResult {
             entries,
             truncated: true,
+            unavailable: Vec::new(),
         };
     }
 
     entries.shrink_to_fit();
-    ScanResult { entries, truncated }
+    ScanResult {
+        entries,
+        truncated,
+        unavailable: Vec::new(),
+    }
 }
 
 pub fn is_excluded(relative: &Path, patterns: &[String]) -> bool {
@@ -600,6 +629,18 @@ mod tests {
             Path::new("/home/alice/build"),
             Path::new("/home/alice/build/app.js")
         ));
+    }
+
+    #[test]
+    fn reports_an_unreadable_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("not-mounted");
+        let mut config = crate::config::default_config(dir.path());
+        config.roots = vec![missing.clone()];
+
+        let found = scan(&config, &AtomicBool::new(false), &AtomicUsize::new(0));
+        assert_eq!(found.unavailable, vec![missing]);
+        assert!(found.entries.is_empty());
     }
 
     #[test]

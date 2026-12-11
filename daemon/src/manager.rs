@@ -24,6 +24,7 @@ const TICK_MS: u64 = 500;
 
 enum ScanOutcome {
     Finished { cache_ok: bool },
+    Unavailable,
     Cancelled,
 }
 
@@ -69,6 +70,7 @@ pub fn spawn_manager(
         progress: Arc::new(AtomicUsize::new(0)),
         dirty: false,
         scanning: false,
+        scan_unavailable: false,
         reindex_pending: false,
         rescan_pending: false,
         quitting: false,
@@ -99,6 +101,7 @@ struct Manager {
     progress: Arc<AtomicUsize>,
     dirty: bool,
     scanning: bool,
+    scan_unavailable: bool,
     reindex_pending: bool,
     rescan_pending: bool,
     quitting: bool,
@@ -171,6 +174,7 @@ impl Manager {
                     match outcome {
                         Some(ScanOutcome::Finished { cache_ok }) => {
                             self.scanning = false;
+                            self.scan_unavailable = false;
                             self.dirty = !cache_ok;
                             if !cache_ok {
                                 eprintln!("siftd: could not write index cache");
@@ -189,6 +193,13 @@ impl Manager {
                             if !pending.is_empty() {
                                 self.apply_changes(&pending);
                             }
+                        }
+                        Some(ScanOutcome::Unavailable) => {
+                            self.scanning = false;
+                            self.scan_unavailable = true;
+                            self.status.update(|status| {
+                                status.state = "degraded".to_owned();
+                            });
                         }
                         Some(ScanOutcome::Cancelled) | None => {
                             self.scanning = false;
@@ -306,10 +317,10 @@ impl Manager {
     }
 
     fn refresh_secs(&self) -> u64 {
-        if self.watcher_ok && !self.watcher_partial {
-            REFRESH_WATCHED_SECS
-        } else {
+        if self.scan_unavailable || !self.watcher_ok || self.watcher_partial {
             REFRESH_DEGRADED_SECS
+        } else {
+            REFRESH_WATCHED_SECS
         }
     }
 
@@ -415,7 +426,11 @@ impl Manager {
                 return;
             }
 
-            let ScanResult { entries, truncated } = match result {
+            let ScanResult {
+                entries,
+                truncated,
+                unavailable,
+            } = match result {
                 Ok(result) => result,
                 Err(error) => {
                     eprintln!("siftd: scan worker failed: {error}");
@@ -423,6 +438,17 @@ impl Manager {
                     return;
                 }
             };
+
+            if !unavailable.is_empty() {
+                let roots = unavailable
+                    .iter()
+                    .map(|root| root.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                eprintln!("siftd: cannot read {roots}; keeping the previous index");
+                let _ = scan_tx.send(ScanOutcome::Unavailable);
+                return;
+            }
 
             index.replace(entries, truncated);
             status.update(|status| {
