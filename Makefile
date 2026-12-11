@@ -94,6 +94,7 @@ release-artifacts: extension
 	install -m 0755 dist/siftd dist/bundle/dist/siftd
 	install -m 0644 dist/$(UUID).shell-extension.zip dist/bundle/dist/$(UUID).shell-extension.zip
 	install -m 0755 packaging/install.sh packaging/sift.sh dist/bundle/
+	install -m 0644 LICENSE THIRD_PARTY_NOTICES dist/bundle/
 	tar -czf dist/sift-linux-x86_64.tar.gz -C dist/bundle .
 	rm -rf dist/bundle
 	install -m 0755 packaging/get.sh dist/get.sh

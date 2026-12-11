@@ -34,11 +34,12 @@ ureq
 Other Rust dependencies
 -----------------------
 
-siftd also uses the `ignore`, `notify`, `serde`, `serde_json`, `toml`, `zbus`,
-and `tokio` crates, plus `tempfile` for tests. Their exact versions are pinned
-in `daemon/Cargo.lock`; each crate's license is recorded in its crates.io
-metadata and source distribution. All are permissive licenses compatible with
-GPL-3.0-or-later.
+siftd also uses the `globset`, `ignore`, `notify`, `serde`, `serde_json`,
+`tantivy`, `toml`, `zbus`, `zip`, and `tokio` crates, plus `tempfile` for
+tests. Their exact versions are pinned in `daemon/Cargo.lock`; each crate's
+license is recorded in its crates.io metadata and source distribution. All are
+permissive licenses compatible with GPL-3.0-or-later (`globset` and `ignore`:
+Unlicense OR MIT; `tantivy` and `zip`: MIT).
 
 Runtime dependencies
 --------------------
