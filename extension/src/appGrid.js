@@ -369,7 +369,7 @@ export const AppGrid = GObject.registerClass(
         }
 
         folderContains(actor) {
-            return actor !== this._folderView &&
+            return actor !== null && actor !== this._folderView &&
                 this._folderView.contains(actor);
         }
 
