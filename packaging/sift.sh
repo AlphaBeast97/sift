@@ -46,8 +46,17 @@ json_bool() {
 megabytes() {
     awk -v bytes="${1:-0}" 'BEGIN { printf "%.1f MB", bytes / 1000000 }'
 }
+redact() {
+    local text=$1
+    # shortcut: a home prefix also matches sibling names like /home/alice2
+    if [ -n "${HOME:-}" ] && [ "$HOME" != / ]; then
+        text=${text//"$HOME"/\~}
+    fi
+    printf '%s' "$text"
+}
 
 printf 'Sift doctor\n'
+info privacy 'paths are shown as ~; review before posting'
 info generated "$(date '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || date)"
 info system "$(uname -sr 2>/dev/null || echo unknown) / ${XDG_SESSION_TYPE:-unknown session}"
 if [ -r /etc/os-release ]; then
@@ -85,7 +94,7 @@ ext_version=
 if [ -n "$EXT" ]; then
     ext_version=$(sed -n 's/.*"version-name": "\([^"]*\)".*/\1/p' \
         "$EXT/metadata.json" | head -1)
-    ok extension "$EXT${ext_version:+ ($ext_version)}"
+    ok extension "$(redact "$EXT")${ext_version:+ ($ext_version)}"
     missing=
     for file in extension.js prefs.js stylesheet.css metadata.json; do
         [ -f "$EXT/$file" ] || missing="$missing $file"
@@ -132,7 +141,7 @@ fi
 binary_version=
 if [ -n "$DAEMON" ]; then
     binary_version=$("$DAEMON" --version 2>/dev/null | awk '{print $2}')
-    ok binary "$DAEMON${binary_version:+ ($binary_version)}"
+    ok binary "$(redact "$DAEMON")${binary_version:+ ($binary_version)}"
 else
     bad binary 'siftd not found; reinstall Sift'
 fi
@@ -149,25 +158,24 @@ done
 if [ -n "$SERVICE" ]; then
     exec_path=$(sed -n 's/^Exec=//p' "$SERVICE" | awk '{print $1}')
     if [ -x "$exec_path" ]; then
-        ok service "$SERVICE"
+        ok service "$(redact "$SERVICE")"
     else
-        bad service "$SERVICE starts a missing binary: $exec_path"
+        bad service "$(redact "$SERVICE") starts a missing binary: $(redact "$exec_path")"
     fi
 else
     bad service 'D-Bus activation file is missing; reinstall Sift'
 fi
 
-CONFIG=
 if [ -n "$DAEMON" ]; then
     if config_output=$("$DAEMON" --check-config --config "$CONFIG_FILE" 2>&1); then
-        ok config "$config_output"
+        ok config "$(redact "$config_output")"
     else
-        bad config "$config_output"
+        bad config "$(redact "$config_output")"
     fi
 elif [ -r "$CONFIG_FILE" ]; then
-    warn config "cannot validate without siftd ($CONFIG_FILE)"
+    warn config "cannot validate without siftd ($(redact "$CONFIG_FILE"))"
 else
-    warn config "no config yet; using defaults ($CONFIG_FILE)"
+    warn config "no config yet; using defaults ($(redact "$CONFIG_FILE"))"
 fi
 
 STATUS=
@@ -230,7 +238,7 @@ if command -v gdbus >/dev/null 2>&1; then
                     sed 's/^"//; s/"$//')
             fi
             if [ -n "$missing_roots" ]; then
-                warn roots "missing:$missing_roots"
+                warn roots "missing:$(redact "$missing_roots")"
             elif [ -n "$roots" ]; then
                 ok roots 'all indexed folders exist'
             fi
@@ -247,16 +255,6 @@ if command -v gdbus >/dev/null 2>&1; then
             if [ "$content_truncated" = true ]; then
                 warn content-cap 'budget reached; new files are skipped'
             fi
-
-            if [ -n "$raw" ] && command -v gdbus >/dev/null 2>&1; then
-                if raw_config=$(timeout 5 gdbus call --session --dest "$BUS_NAME" \
-                    --object-path "$OBJECT_PATH" \
-                    --method org.freedesktop.DBus.Properties.Get \
-                    "$BUS_NAME" Config 2>/dev/null); then
-                    CONFIG=$(printf '%s' "$raw_config" |
-                        sed -e "s/^(<'//" -e "s/'>,)$//")
-                fi
-            fi
         fi
     fi
 else
@@ -266,12 +264,12 @@ fi
 index_dir=$CACHE_HOME/sift/content-v1
 if [ -d "$index_dir" ]; then
     if [ -w "$index_dir" ]; then
-        ok content-cache "$(du -sh "$index_dir" 2>/dev/null | cut -f1) in $index_dir"
+        ok content-cache "$(du -sh "$index_dir" 2>/dev/null | cut -f1) in $(redact "$index_dir")"
     else
-        bad content-cache "not writable: $index_dir"
+        bad content-cache "not writable: $(redact "$index_dir")"
     fi
 elif [ "${content:-off}" != off ]; then
-    warn content-cache "no index yet ($index_dir)"
+    warn content-cache "no index yet ($(redact "$index_dir"))"
 fi
 
 if [ "${content:-off}" != off ]; then
@@ -283,21 +281,21 @@ if [ "${content:-off}" != off ]; then
 fi
 
 if [ -r "$CONFIG_FILE" ]; then
-    info config-file "$CONFIG_FILE"
+    info config-file "$(redact "$CONFIG_FILE")"
 else
-    info config-file "$CONFIG_FILE (defaults)"
+    info config-file "$(redact "$CONFIG_FILE") (defaults)"
 fi
 
 if [ -d "$CACHE_HOME/sift" ] && [ -w "$CACHE_HOME/sift" ]; then
-    ok cache "$CACHE_HOME/sift"
+    ok cache "$(redact "$CACHE_HOME/sift")"
 else
-    warn cache "no writable cache yet ($CACHE_HOME/sift)"
+    warn cache "no writable cache yet ($(redact "$CACHE_HOME/sift"))"
 fi
 
 if [ -d "$STATE_HOME/sift" ] && [ -w "$STATE_HOME/sift" ]; then
-    ok state "$STATE_HOME/sift"
+    ok state "$(redact "$STATE_HOME/sift")"
 else
-    warn state "no writable state yet ($STATE_HOME/sift)"
+    warn state "no writable state yet ($(redact "$STATE_HOME/sift"))"
 fi
 
 if [ -r /proc/sys/fs/inotify/max_user_watches ]; then
@@ -311,17 +309,23 @@ fi
 
 if command -v journalctl >/dev/null 2>&1; then
     logs=$(timeout 5 journalctl --user -b --no-pager -n 200 2>/dev/null |
-        grep -iE 'siftd|sift:' | tail -n 20 || true)
+        grep -iE 'siftd|sift[@:]' | tail -n 20 || true)
     if [ -n "$logs" ]; then
         printf '\nRecent Sift messages\n'
-        printf '%s\n' "$logs" | sed 's/^/  /'
+        redact "$logs" | sed 's/^/  /'
     fi
 fi
 
-if [ -n "$STATUS" ] || [ -n "$CONFIG" ]; then
+if [ -n "$STATUS" ]; then
+    roots_count=0
+    if [ -n "${roots:-}" ]; then
+        roots_count=$(printf '%s' "$roots" | grep -o '","' | wc -l)
+        roots_count=$((roots_count + 1))
+    fi
+    status_report=$(printf '%s' "$STATUS" |
+        sed 's/"roots":\[[^]]*\]/"roots":'"$roots_count"'/')
     printf '\nDetails for a bug report\n'
-    [ -n "$STATUS" ] && printf '  status  %s\n' "$STATUS"
-    [ -n "$CONFIG" ] && printf '  config  %s\n' "$CONFIG"
+    printf '  status  %s\n' "$(redact "$status_report")"
 fi
 
 if [ "$fail" -ne 0 ]; then
