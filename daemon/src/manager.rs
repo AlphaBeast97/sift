@@ -327,19 +327,27 @@ impl Manager {
     fn apply_changes(&mut self, paths: &[PathBuf]) {
         let config = self.config.read().unwrap().clone();
 
-        // New folders need their own watches; existing ones already have them.
+        // New and replaced folders need their own watches; a path that is
+        // already indexed may still be a new inode after an atomic rename.
         let mut failed = 0;
+        let mut dirs: Vec<&PathBuf> = Vec::new();
+        for path in paths {
+            let Ok(metadata) = std::fs::symlink_metadata(path) else {
+                continue;
+            };
+            if metadata.is_dir() && !metadata.file_type().is_symlink() {
+                dirs.push(path);
+            }
+        }
+        dirs.sort();
+        let mut covered: Vec<&PathBuf> = Vec::new();
         if let Some(watcher) = self.watcher.as_mut() {
-            for path in paths {
-                if self.index.has_path(path) {
+            for path in dirs {
+                if covered.iter().any(|dir| path.starts_with(dir)) {
                     continue;
                 }
-                let Ok(metadata) = std::fs::symlink_metadata(path) else {
-                    continue;
-                };
-                if metadata.is_dir() && !metadata.file_type().is_symlink() {
-                    failed += watcher::add_tree(watcher, &config, path).1;
-                }
+                failed += watcher::add_tree(watcher, &config, path).1;
+                covered.push(path);
             }
         }
         if failed > 0 && !self.watcher_partial {
