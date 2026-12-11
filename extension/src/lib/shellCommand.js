@@ -69,8 +69,8 @@ export function resolveTerminal(setting, find) {
 // absolute path when a finder is given. A multi-word setting is a custom
 // prefix used verbatim (e.g. 'alacritty -e'); a bare known name uses its
 // table entry; anything else gets the xterm-style '-e'. With keepOpen the
-// command is followed by a fresh shell so the terminal (and its output)
-// stays on screen.
+// command is followed by exec of the user's shell so the terminal (and its
+// output) stays on screen — the same for every terminal.
 export function terminalArgv(setting, command, find, keepOpen = false) {
     const script = keepOpen ? `${command}; exec "\${SHELL:-/bin/sh}"` : command;
     const tokens = String(setting ?? '').trim().split(/\s+/).filter(Boolean);

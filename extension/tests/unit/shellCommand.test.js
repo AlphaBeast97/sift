@@ -70,8 +70,12 @@ export function run() {
     equal(fallback.argv.join(' '), '/usr/bin/kgx -- sh -c ls');
     equal(resolveTerminal('kitty', has([])), 'gnome-terminal');
 
+    // keepOpen is uniform: every terminal execs the user's shell after.
+    equal(terminalArgv('kitty', 'ls', null, true).at(-1),
+        'ls; exec "${SHELL:-/bin/sh}"');
     equal(terminalArgv('foot', 'ls', null, true).at(-1),
         'ls; exec "${SHELL:-/bin/sh}"');
+    equal(terminalArgv('kitty', 'ls').join(' '), 'kitty sh -c ls');
     equal(shellRow('!ls', 'foot', null, true).argv.at(-1),
         'ls; exec "${SHELL:-/bin/sh}"');
 }
