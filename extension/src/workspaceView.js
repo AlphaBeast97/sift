@@ -417,9 +417,10 @@ export const WorkspaceView = GObject.registerClass(
 
         // One empty workspace is the spare GNOME keeps. Anything emptier goes
         // as soon as the window it held is closed, even while the view is open.
+        // Static workspaces are user-managed: never delete them from here.
         _pruneEmptyWorkspaces() {
             const manager = global.workspace_manager;
-            if (manager.n_workspaces <= 1)
+            if (!manager.dynamic_workspaces || manager.n_workspaces <= 1)
                 return;
 
             const empty = [];
