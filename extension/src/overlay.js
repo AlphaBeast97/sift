@@ -589,7 +589,15 @@ export const SiftOverlay = GObject.registerClass({
     }
 
     _onButtonPress(_actor, event) {
-        const source = event.get_source();
+        let source = event.get_source();
+        if (source === null) {
+            // Presses inside a scroll view (the folder's tile list) report
+            // no source; hit-test so they are not mistaken for outside
+            // clicks, which would close the folder.
+            const [x, y] = event.get_coords();
+            source = global.stage.get_actor_at_pos(
+                Clutter.PickMode.REACTIVE, x, y);
+        }
         if (this._grid?.folderOpen) {
             if (!this._grid.folderContains(source)) {
                 this._grid.closeFolder();
