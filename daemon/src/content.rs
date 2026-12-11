@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
@@ -357,6 +357,9 @@ impl Worker {
             self.finish();
             return;
         }
+        // Re-probe once per refresh so installing pdftotext does not require a
+        // daemon restart.
+        reset_pdftotext_probe();
         self.status
             .update(|status| status.content = "indexing".to_owned());
         self.truncated = false;
@@ -621,7 +624,16 @@ impl Worker {
 
         let (max_text, max_files) = limits;
         let known = self.meta.contains_key(path);
-        let text = extract(path, metadata.len());
+        let extracted = extract(path, metadata.len());
+        if matches!(&extracted, ExtractResult::Failed) {
+            // Leave the file unrecorded so a transient read/parse failure (or a
+            // missing pdftotext) is retried on the next refresh.
+            return self.remove_path(path);
+        }
+        let text = match extracted {
+            ExtractResult::Text(text) => Some(text),
+            ExtractResult::Empty | ExtractResult::Failed => None,
+        };
         let text_bytes = text.as_ref().map_or(0, |text| text.len() as u64);
         // Existing files are always updated; only new ones can be turned away.
         if !known
@@ -1014,9 +1026,11 @@ fn is_pdf(path: &Path) -> bool {
     extension(path) == "pdf"
 }
 
+static PDFTOTEXT: Mutex<Option<bool>> = Mutex::new(None);
+
 fn pdftotext_available() -> bool {
-    static AVAILABLE: OnceLock<bool> = OnceLock::new();
-    *AVAILABLE.get_or_init(|| {
+    let mut cached = PDFTOTEXT.lock().unwrap();
+    *cached.get_or_insert_with(|| {
         Command::new("pdftotext")
             .arg("-v")
             .stdin(Stdio::null())
@@ -1025,6 +1039,10 @@ fn pdftotext_available() -> bool {
             .status()
             .is_ok()
     })
+}
+
+fn reset_pdftotext_probe() {
+    *PDFTOTEXT.lock().unwrap() = None;
 }
 
 fn has_room(
@@ -1059,41 +1077,74 @@ fn excluded_file(filter: &GlobSet, path: &Path) -> bool {
         .is_some_and(|name| filter.is_match(name))
 }
 
-fn extract(path: &Path, source_len: u64) -> Option<String> {
+enum ExtractResult {
+    Text(String),
+    Empty,
+    Failed,
+}
+
+fn extract(path: &Path, source_len: u64) -> ExtractResult {
     if source_len > MAX_SOURCE_BYTES {
-        return None;
+        return ExtractResult::Empty;
     }
     let extension = extension(path);
     let text = match extension.as_str() {
-        "pdf" => pdf_text(path)?,
-        "docx" => archive_text(path, "word/document.xml", &["/w:p"])?,
-        "odt" => archive_text(path, "content.xml", &["/text:p", "/text:h"])?,
-        "pptx" => pptx_text(path)?,
-        "xlsx" => archive_text(path, "xl/sharedStrings.xml", &["/t"])?,
-        _ => read_text(path, source_len)?,
+        "pdf" => match pdf_text(path) {
+            Some(text) => text,
+            None => return ExtractResult::Failed,
+        },
+        "docx" => match archive_text(path, "word/document.xml", &["/w:p"]) {
+            Some(text) => text,
+            None => return ExtractResult::Failed,
+        },
+        "odt" => match archive_text(path, "content.xml", &["/text:p", "/text:h"]) {
+            Some(text) => text,
+            None => return ExtractResult::Failed,
+        },
+        "pptx" => match pptx_text(path) {
+            Some(text) => text,
+            None => return ExtractResult::Failed,
+        },
+        "xlsx" => match archive_text(path, "xl/sharedStrings.xml", &["/t"]) {
+            Some(text) => text,
+            None => return ExtractResult::Failed,
+        },
+        _ => match read_text(path, source_len) {
+            Ok(Some(text)) => text,
+            Ok(None) => return ExtractResult::Empty,
+            Err(()) => return ExtractResult::Failed,
+        },
     };
     let text = truncate(text.trim());
-    (!text.is_empty()).then_some(text)
+    if text.is_empty() {
+        ExtractResult::Empty
+    } else {
+        ExtractResult::Text(text)
+    }
 }
 
-fn read_text(path: &Path, source_len: u64) -> Option<String> {
+// Err means the file could not be read; Ok(None) means it is deliberately not
+// text (binary extension or binary content).
+fn read_text(path: &Path, source_len: u64) -> Result<Option<String>, ()> {
     if BINARY_EXTENSIONS.contains(&extension(path).as_str()) {
-        return None;
+        return Ok(None);
     }
 
-    let mut file = File::open(path).ok()?;
+    let mut file = File::open(path).map_err(|_| ())?;
     let mut bytes = Vec::with_capacity(source_len.min(MAX_TEXT_BYTES as u64) as usize);
     file.by_ref()
         .take(SNIFF_BYTES as u64)
         .read_to_end(&mut bytes)
-        .ok()?;
+        .map_err(|_| ())?;
     if !looks_like_text(&bytes) {
-        return None;
+        return Ok(None);
     }
     // Anything past the text cap would be truncated anyway.
     let remaining = (MAX_TEXT_BYTES as u64).saturating_sub(bytes.len() as u64);
-    file.take(remaining).read_to_end(&mut bytes).ok()?;
-    text_from_bytes(bytes)
+    file.take(remaining)
+        .read_to_end(&mut bytes)
+        .map_err(|_| ())?;
+    Ok(text_from_bytes(bytes))
 }
 
 fn looks_like_text(head: &[u8]) -> bool {
@@ -1436,6 +1487,34 @@ mod tests {
 
         assert_eq!(content.search("inside", 10, &files).len(), 1);
         assert_eq!(content.search("docx", 10, &files).len(), 1);
+    }
+
+    #[test]
+    fn failed_extraction_is_retried() {
+        let (directory, content, _config) = test_content();
+        let docx = directory.path().join("broken.docx");
+        fs::write(&docx, b"not a zip").unwrap();
+
+        content.set_enabled(true);
+        content.refresh_blocking();
+        let files = file_index(std::slice::from_ref(&docx));
+        assert!(content.search("retried", 10, &files).is_empty());
+
+        let file = File::create(&docx).unwrap();
+        let mut archive = zip::ZipWriter::new(file);
+        archive
+            .start_file(
+                "word/document.xml",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        archive
+            .write_all(b"<w:document><w:body><w:p><w:r><w:t>retried text</w:t></w:r></w:p></w:body></w:document>")
+            .unwrap();
+        archive.finish().unwrap();
+
+        content.refresh_blocking();
+        assert_eq!(content.search("retried", 10, &files).len(), 1);
     }
 
     #[test]
