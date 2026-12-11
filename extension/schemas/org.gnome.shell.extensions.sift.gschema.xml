@@ -183,6 +183,12 @@
       <description>Keyboard shortcut that opens Sift's app grid. When unset with the GNOME overview disabled, Super+A is the default; a recorded shortcut replaces it. Sift never changes GNOME's own shortcuts.</description>
     </key>
 
+    <key name="shell-keep-open" type="b">
+      <default>true</default>
+      <summary>Keep the terminal open after a ! command</summary>
+      <description>When on, a shell stays open in the terminal after a command typed with a ! prefix in Sift search finishes, so its output can be read. When off, the terminal closes as soon as the command exits.</description>
+    </key>
+
     <key name="shell-terminal" type="s">
       <default>''</default>
       <summary>Terminal for ! commands</summary>

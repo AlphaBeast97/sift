@@ -69,4 +69,9 @@ export function run() {
     equal(fallback.subtitle, 'In GNOME Console');
     equal(fallback.argv.join(' '), '/usr/bin/kgx -- sh -c ls');
     equal(resolveTerminal('kitty', has([])), 'gnome-terminal');
+
+    equal(terminalArgv('foot', 'ls', null, true).at(-1),
+        'ls; exec "${SHELL:-/bin/sh}"');
+    equal(shellRow('!ls', 'foot', null, true).argv.at(-1),
+        'ls; exec "${SHELL:-/bin/sh}"');
 }

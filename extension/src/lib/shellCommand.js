@@ -68,19 +68,22 @@ export function resolveTerminal(setting, find) {
 // Full argv to launch `command` in a terminal, with argv[0] resolved to an
 // absolute path when a finder is given. A multi-word setting is a custom
 // prefix used verbatim (e.g. 'alacritty -e'); a bare known name uses its
-// table entry; anything else gets the xterm-style '-e'.
-export function terminalArgv(setting, command, find) {
+// table entry; anything else gets the xterm-style '-e'. With keepOpen the
+// command is followed by a fresh shell so the terminal (and its output)
+// stays on screen.
+export function terminalArgv(setting, command, find, keepOpen = false) {
+    const script = keepOpen ? `${command}; exec "\${SHELL:-/bin/sh}"` : command;
     const tokens = String(setting ?? '').trim().split(/\s+/).filter(Boolean);
     const name = tokens.length > 0 ? resolveTerminal(setting, find)
         : resolveTerminal('', find);
     const path = find?.(name) ?? name;
     if (tokens.length > 1 && tokens[0] === name)
-        return [path, ...tokens.slice(1), 'sh', '-c', command];
-    return [path, ...(KNOWN.get(name) ?? ['-e']), 'sh', '-c', command];
+        return [path, ...tokens.slice(1), 'sh', '-c', script];
+    return [path, ...(KNOWN.get(name) ?? ['-e']), 'sh', '-c', script];
 }
 
 // The top-priority row for a '!'-prefixed query, or null for ordinary text.
-export function shellRow(text, setting = '', find = null) {
+export function shellRow(text, setting = '', find = null, keepOpen = false) {
     const command = parseShellCommand(text);
     if (command === null)
         return null;
@@ -104,6 +107,6 @@ export function shellRow(text, setting = '', find = null) {
         subtitle: `In ${terminalLabel(resolveTerminal(setting, find))}`,
         icon: 'utilities-terminal-symbolic',
         command,
-        argv: terminalArgv(setting, command, find),
+        argv: terminalArgv(setting, command, find, keepOpen),
     };
 }

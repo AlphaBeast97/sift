@@ -627,6 +627,14 @@ export function addTerminalRow(group, settings) {
     });
     group.add(row);
 
+    const keepOpenRow = new Adw.SwitchRow({
+        title: 'Keep terminal open',
+        subtitle: 'Leave a shell open after a ! command finishes so its output stays on screen.',
+    });
+    settings.bind('shell-keep-open', keepOpenRow, 'active',
+        Gio.SettingsBindFlags.DEFAULT);
+    group.add(keepOpenRow);
+
     const entry = addEntryRow(group, 'Custom terminal command', value => {
         settings.set_string('shell-terminal', value);
     });

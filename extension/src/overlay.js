@@ -524,7 +524,8 @@ export const SiftOverlay = GObject.registerClass({
         const rows = mergeRows({
             shell: shellRow(this._entry.text,
                 this._settings.get_string('shell-terminal'),
-                name => GLib.find_program_in_path(name)),
+                name => GLib.find_program_in_path(name),
+                this._settings.get_boolean('shell-keep-open')),
             emoji: this._daemonEmoji,
             calc: this._daemonCalc,
             promoted: learned.promoted,
