@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
-import {percentile} from './lib/stats.js';
+import {percentile} from '../../extension/src/lib/stats.js';
 
 export class FrameMeter {
     constructor() {

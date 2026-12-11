@@ -2,12 +2,13 @@
 // Release resource report. Run with `make resources`; writes JSON to
 // SIFT_RESOURCE_REPORT for the release notes.
 import GLib from 'gi://GLib';
-import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
+
+import {FrameMeter} from './frame-meter.js';
 
 const UUID = 'sift@alphabeast97.github.io';
 
@@ -28,46 +29,6 @@ function readRssKb() {
         return match ? Number(match[1]) : null;
     } catch {
         return null;
-    }
-}
-
-class FrameMeter {
-    constructor() {
-        this._later = 0;
-        this._last = 0;
-        this._intervals = [];
-    }
-
-    start() {
-        this._last = 0;
-        this._intervals = [];
-        this._later = global.compositor.get_laters().add(
-            Meta.LaterType.BEFORE_REDRAW, () => this._tick());
-    }
-
-    _tick() {
-        const time = now();
-        if (this._last !== 0)
-            this._intervals.push(time - this._last);
-        this._last = time;
-        return GLib.SOURCE_CONTINUE;
-    }
-
-    stop() {
-        if (this._later === 0)
-            return;
-        global.compositor.get_laters().remove(this._later);
-        this._later = 0;
-    }
-
-    get summary() {
-        const sorted = [...this._intervals].sort((a, b) => a - b);
-        return {
-            p50: sorted[Math.floor(sorted.length * 0.5)] ?? 0,
-            p95: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
-            max: sorted.length ? sorted[sorted.length - 1] : 0,
-            frames: sorted.length,
-        };
     }
 }
 
