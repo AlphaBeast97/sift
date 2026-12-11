@@ -386,7 +386,7 @@ impl Worker {
             if unavailable.contains(root) {
                 continue;
             }
-            let mut builder = index::walk_builder(&config, root, root, true);
+            let builder = index::walk_builder(&config, root, root, true);
             for entry in builder.build().flatten() {
                 if !self.enabled.load(Ordering::SeqCst) {
                     if self.persist(work) {
