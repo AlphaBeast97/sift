@@ -6,6 +6,7 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {findShortcutConflict, shortcutFromKey} from './shortcuts.js';
+import {detectedTerminals, terminalLabel} from './shellCommand.js';
 
 const BUS_NAME = 'io.github.alphabeast97.Sift';
 const BUS_PATH = '/io/github/alphabeast97/Sift';
@@ -599,6 +600,48 @@ export function setListRows(list, values, onRemove, emptyText) {
         row.add_suffix(remove);
         list.append(row);
     }
+}
+
+// Terminal picker for '!command' rows: detected terminals, plus a custom
+// prefix (e.g. 'alacritty -e') stored verbatim in the same setting.
+export function addTerminalRow(group, settings) {
+    const detected = detectedTerminals(name =>
+        GLib.find_program_in_path(name) !== null);
+    const customIndex = detected.length;
+    const current = settings.get_string('shell-terminal').trim();
+    const firstToken = current.split(/\s+/)[0];
+    const isCustom = current !== '' &&
+        !(detected.includes(firstToken) && current === firstToken);
+
+    const list = new Gtk.StringList();
+    for (const name of detected)
+        list.append(terminalLabel(name));
+    list.append('Custom…');
+
+    const row = new Adw.ComboRow({
+        title: 'Terminal for ! commands',
+        subtitle: 'Runs commands typed with a ! prefix in Sift search.',
+        model: list,
+        selected: isCustom || detected.length === 0 ? customIndex
+            : Math.max(0, detected.indexOf(firstToken)),
+    });
+    group.add(row);
+
+    const entry = addEntryRow(group, 'Custom terminal command', value => {
+        settings.set_string('shell-terminal', value);
+    });
+    entry.text = isCustom ? current : '';
+    entry.visible = row.selected === customIndex;
+
+    row.connect('notify::selected', () => {
+        if (row.selected === customIndex) {
+            entry.visible = true;
+        } else {
+            entry.visible = false;
+            settings.set_string('shell-terminal', detected[row.selected]);
+        }
+    });
+    return row;
 }
 
 export function addEntryRow(group, title, onApply) {

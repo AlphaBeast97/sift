@@ -9,6 +9,7 @@ import {run as keys} from './keys.test.js';
 import {run as merge} from './merge.test.js';
 import {run as pasteKeys} from './pasteKeys.test.js';
 import {run as settingsSearch} from './settingsSearch.test.js';
+import {run as shellCommand} from './shellCommand.test.js';
 import {run as shortcuts} from './shortcuts.test.js';
 import {run as spring} from './spring.test.js';
 import {run as stats} from './stats.test.js';
@@ -31,6 +32,7 @@ const tests = [
     ['merge', merge],
     ['pasteKeys', pasteKeys],
     ['settingsSearch', settingsSearch],
+    ['shellCommand', shellCommand],
     ['shortcuts', shortcuts],
     ['spring', spring],
     ['gridMath', gridMath],

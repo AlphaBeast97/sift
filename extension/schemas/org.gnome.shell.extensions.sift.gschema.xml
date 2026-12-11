@@ -183,6 +183,12 @@
       <description>Keyboard shortcut that opens Sift's app grid. When unset with the GNOME overview disabled, Super+A is the default; a recorded shortcut replaces it. Sift never changes GNOME's own shortcuts.</description>
     </key>
 
+    <key name="shell-terminal" type="s">
+      <default>''</default>
+      <summary>Terminal for ! commands</summary>
+      <description>Terminal that runs commands typed with a ! prefix in Sift search, as a program name or a custom prefix such as 'alacritty -e'. Empty means the first detected terminal, or GNOME Terminal.</description>
+    </key>
+
     <key name="sift-workspaces-shortcut" type="as">
       <default>['&lt;Control&gt;&lt;Super&gt;Tab']</default>
       <summary>Sift workspace view shortcut</summary>

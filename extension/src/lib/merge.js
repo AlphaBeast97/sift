@@ -63,8 +63,10 @@ export function fileRow(file, home) {
 }
 
 export function mergeRows({emoji = [], calc = null, promoted = [], apps = [],
-    settings = [], files = [], web = null} = {}, maxRows) {
-    const rows = emoji.map(emojiRow).filter(Boolean);
+    settings = [], files = [], web = null, shell = null} = {}, maxRows) {
+    // An explicit '!command' query outranks everything else.
+    const rows = shell ? [shell] : [];
+    rows.push(...emoji.map(emojiRow).filter(Boolean));
     if (calc)
         rows.push(calcRow(calc));
     rows.push(...promoted, ...apps, ...settings, ...files);

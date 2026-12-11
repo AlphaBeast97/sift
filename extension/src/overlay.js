@@ -23,6 +23,7 @@ import {
 import {LEARNED_THRESHOLD} from './lib/appScore.js';
 import {isFullscreenWindow} from './lib/fullscreen.js';
 import {metaMatches, SettingsSearch} from './lib/settingsSearch.js';
+import {parseShellCommand, shellRow} from './lib/shellCommand.js';
 import {MOVE, Spring} from './lib/spring.js';
 import {webRow} from './lib/webSearch.js';
 import {AppGrid} from './appGrid.js';
@@ -521,6 +522,9 @@ export const SiftOverlay = GObject.registerClass({
         const learned = splitLearned(fileRows,
             this._apps?.learned(this._entry.text) ?? null, LEARNED_THRESHOLD);
         const rows = mergeRows({
+            shell: shellRow(this._entry.text,
+                this._settings.get_string('shell-terminal'),
+                name => GLib.find_program_in_path(name) !== null),
             emoji: this._daemonEmoji,
             calc: this._daemonCalc,
             promoted: learned.promoted,
@@ -637,6 +641,10 @@ export const SiftOverlay = GObject.registerClass({
 
         const text = this._entry.text.trim();
         if (text.length < MIN_QUERY_LENGTH)
+            return;
+
+        // '!command' queries are answered locally by the shell row.
+        if (parseShellCommand(text) !== null)
             return;
 
         const generation = this._queryGeneration;
@@ -1496,6 +1504,9 @@ export const SiftOverlay = GObject.registerClass({
     }
 
     _activateRow(row, {newWindow = false} = {}) {
+        if (row.kind === 'shell' && !row.command)
+            return;
+
         if (row.kind === 'file' || row.kind === 'dir') {
             if (!Gio.File.new_for_path(row.path).query_exists(null)) {
                 this._daemonFiles = this._daemonFiles
@@ -1561,6 +1572,12 @@ export const SiftOverlay = GObject.registerClass({
                 }
             } else if (row.kind === 'setting') {
                 this._settingsSearch.activate(row, global.get_current_time());
+            } else if (row.kind === 'shell' && row.argv) {
+                try {
+                    GLib.spawn_async(null, row.argv, null, 0, null);
+                } catch (error) {
+                    console.error(`Sift: cannot run in a terminal: ${error.message}`);
+                }
             }
 
             this._onActivate?.(row, {newWindow});

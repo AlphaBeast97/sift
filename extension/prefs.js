@@ -11,8 +11,9 @@ import {contentIndexText, nameIndexText, watcherText} from './src/lib/statusText
 import {
     CONTENT_BUDGETS, SETTINGS_KEYS, addBrowserRow, addChoiceRow, addEngineRow,
     addEntryRow, addGuideShortcutRow, addIntRow, addOrderRow, addShortcutRow,
-    clearContentIndex, expandHomePath, linkRow, readDaemonConfig,
-    readDaemonStatus, reindexDaemon, setListRows, valueRow, writeDaemonConfig,
+    addTerminalRow, clearContentIndex, expandHomePath, linkRow,
+    readDaemonConfig, readDaemonStatus, reindexDaemon, setListRows, valueRow,
+    writeDaemonConfig,
 } from './src/lib/prefsRows.js';
 import {Updater} from './src/updater.js';
 import {usagePath} from './src/usage.js';
@@ -204,6 +205,13 @@ export default class SiftPreferences extends ExtensionPreferences {
         addBrowserRow(webGroup, settings);
         addEngineRow(webGroup, settings);
         behavior.add(webGroup);
+
+        const commandsGroup = new Adw.PreferencesGroup({
+            title: 'Commands',
+            description: 'Type ! followed by a command in Sift search to run it in a terminal.',
+        });
+        addTerminalRow(commandsGroup, settings);
+        behavior.add(commandsGroup);
 
         const fullscreenGroup = new Adw.PreferencesGroup({
             title: 'Fullscreen',
