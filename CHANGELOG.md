@@ -9,6 +9,17 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-11
+
+### Fixed
+
+- Clicks and other presses inside an open folder in the app grid no longer
+  close the folder. Presses inside the folder's scrollable tile list report
+  no source actor, so they were mistaken for outside clicks; they are now
+  located by hit-testing the click position. Clicking outside still closes
+  the folder, and clicking the search entry still closes it and focuses the
+  entry.
+
 ## [1.5.0] - 2026-12-11
 
 ### Added
