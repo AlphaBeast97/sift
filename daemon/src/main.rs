@@ -64,10 +64,16 @@ async fn main() {
         return;
     }
 
-    let config = Config::load(&options.config, &home).unwrap_or_else(|error| {
-        eprintln!("siftd: {error}; using defaults");
-        config::default_config(&home)
-    });
+    // A bad config must not silently widen indexing to the whole home
+    // directory. Fail closed and leave the old index/cache untouched.
+    let config = match Config::load(&options.config, &home) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("siftd: {}: {error}", options.config.display());
+            eprintln!("siftd: fix the config file and start the daemon again");
+            std::process::exit(1);
+        }
+    };
 
     let cached = cache::load(&options.cache, config.fingerprint());
     if cached.is_none() && options.cache.exists() {
