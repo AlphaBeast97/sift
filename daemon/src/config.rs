@@ -40,9 +40,9 @@ impl ContentBudget {
     // (extracted text bytes, indexed files)
     pub fn limits(self) -> (u64, usize) {
         match self {
-            Self::Light => (64_000_000, 25_000),
-            Self::Balanced => (256_000_000, 100_000),
-            Self::Deep => (1_000_000_000, 250_000),
+            Self::Light => (128_000_000, 50_000),
+            Self::Balanced => (512_000_000, 150_000),
+            Self::Deep => (2_000_000_000, 250_000),
         }
     }
 }
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(config.content_budget, ContentBudget::Deep);
         assert_eq!(ContentBudget::parse("LIGHT"), ContentBudget::Light);
         assert_eq!(ContentBudget::parse("unknown"), ContentBudget::Balanced);
-        assert_eq!(ContentBudget::Balanced.limits(), (256_000_000, 100_000));
+        assert_eq!(ContentBudget::Balanced.limits(), (512_000_000, 150_000));
     }
 
     #[test]

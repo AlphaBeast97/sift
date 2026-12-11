@@ -31,14 +31,16 @@ const MAX_META_PATH: u32 = 4096;
 const MAX_META_ENTRIES: u64 = 1_000_000;
 const MIN_NEEDLE_CHARS: usize = 3;
 const MAX_SOURCE_BYTES: u64 = 20_000_000;
-const MAX_TEXT_BYTES: usize = 2_000_000;
+const MAX_PDF_SOURCE_BYTES: u64 = 100_000_000;
+const MAX_OFFICE_SOURCE_BYTES: u64 = 50_000_000;
+const MAX_TEXT_BYTES: usize = 4_000_000;
 const SNIFF_BYTES: usize = 8192;
 const WRITER_MEMORY_BYTES: usize = 32_000_000;
 const READER_CACHE_BLOCKS: usize = 8;
 const COMMIT_EVERY: usize = 1000;
 const SNIPPET_BEFORE: usize = 40;
 const SNIPPET_AFTER: usize = 80;
-const PDF_TIMEOUT: Duration = Duration::from_secs(30);
+const PDF_TIMEOUT: Duration = Duration::from_secs(60);
 // Reading a large media file just to discover it is not UTF-8 is the most
 // expensive part of the first build.
 const BINARY_EXTENSIONS: &[&str] = &[
@@ -1054,10 +1056,18 @@ fn excluded_file(filter: &GlobSet, path: &Path) -> bool {
 }
 
 fn extract(path: &Path, source_len: u64) -> Option<String> {
-    if source_len > MAX_SOURCE_BYTES {
+    let extension = extension(path);
+    // Extraction output is capped at MAX_TEXT_BYTES regardless of source size,
+    // so PDFs and Office files (whose on-disk size tracks embedded media, not
+    // text) get a larger source allowance than plain text files.
+    let max_source = match extension.as_str() {
+        "pdf" => MAX_PDF_SOURCE_BYTES,
+        "docx" | "odt" | "pptx" | "xlsx" => MAX_OFFICE_SOURCE_BYTES,
+        _ => MAX_SOURCE_BYTES,
+    };
+    if source_len > max_source {
         return None;
     }
-    let extension = extension(path);
     let text = match extension.as_str() {
         "pdf" => pdf_text(path)?,
         "docx" => archive_text(path, "word/document.xml", &["/w:p"])?,
@@ -1133,6 +1143,7 @@ fn pdf_text(path: &Path) -> Option<String> {
 
     let stdout = child.stdout.take()?;
     let over_limit = Arc::new(AtomicBool::new(false));
+    let timed_out = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&over_limit);
     let reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -1150,6 +1161,9 @@ fn pdf_text(path: &Path) -> Option<String> {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
             Ok(None) if over_limit.load(Ordering::Relaxed) || Instant::now() >= deadline => {
+                if Instant::now() >= deadline {
+                    timed_out.store(true, Ordering::Relaxed);
+                }
                 let _ = child.kill();
                 break child.wait().ok();
             }
@@ -1162,8 +1176,12 @@ fn pdf_text(path: &Path) -> Option<String> {
         }
     };
     let bytes = reader.join().ok()?;
-    // Hitting the cap kills the extractor; keep the text we did get.
-    if !over_limit.load(Ordering::Relaxed) && !status.is_some_and(|status| status.success()) {
+    // Hitting the cap kills the extractor; keep the text we did get. A timeout
+    // kill also keeps partial output: some text beats none for old/slow PDFs.
+    if !over_limit.load(Ordering::Relaxed)
+        && !timed_out.load(Ordering::Relaxed)
+        && !status.is_some_and(|status| status.success())
+    {
         return None;
     }
     let bytes = &bytes[..bytes.len().min(MAX_TEXT_BYTES)];
@@ -1560,8 +1578,8 @@ mod tests {
         assert_eq!(status.content, "ready");
         assert_eq!(status.content_files, 2);
         assert_eq!(status.content_bytes, 20);
-        assert_eq!(status.content_limit_bytes, 256_000_000);
-        assert_eq!(status.content_limit_files, 100_000);
+        assert_eq!(status.content_limit_bytes, 512_000_000);
+        assert_eq!(status.content_limit_files, 150_000);
         assert!(!status.content_truncated);
 
         config

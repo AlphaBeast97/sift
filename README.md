@@ -159,9 +159,9 @@ apps** under Search → Fullscreen to allow shortcuts there.
   `in:TODO` to search text, PDF, and modern Word, LibreOffice, PowerPoint and
   Excel documents and show the matching snippet. The index is built in the
   background and updates as files change. It skips generated folders, binary
-  files, and junk or secret filenames, and keeps at most 2 MB of text per file.
-  Choose **Light** (64 MB of text or 25,000 files), **Balanced** (256 MB or
-  100,000), or **Deep** (1 GB or 250,000) under Files → Content search to cap
+  files, and junk or secret filenames, and keeps at most 4 MB of text per file.
+  Choose **Light** (128 MB of text or 50,000 files), **Balanced** (512 MB or
+  150,000), or **Deep** (2 GB or 250,000) under Files → Content search to cap
   the total text and file count. **Clear content index** in the same section
   frees its disk space and turns the setting off.
 - **Enter** opens an app or file; on a calculation, currency conversion, dice
@@ -284,8 +284,8 @@ max_entries = 250000
 - `exclude_files` skips matching file names in the content index only. It
   accepts globs such as `*.log` and is case-insensitive; name search still
   finds those files.
-- `content_budget` is `light` (64 MB of text or 25,000 files), `balanced`
-  (256 MB or 100,000), or `deep` (1 GB or 250,000).
+- `content_budget` is `light` (128 MB of text or 50,000 files), `balanced`
+  (512 MB or 150,000), or `deep` (2 GB or 250,000).
 - `max_entries` caps how many entries are kept (default 250,000, maximum
   1,000,000). Reaching the cap is reported as `Search index truncated`.
 

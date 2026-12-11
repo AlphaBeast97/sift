@@ -7,6 +7,16 @@ All notable changes to Sift are recorded here. The format follows
 Query timings are the median of 100 runs over a synthetic 250,000-entry index,
 measured with `make perf` on GNOME Shell 51. Lower is better.
 
+## [Unreleased]
+
+### Changed
+
+- Content search limits loosened: PDFs up to 100 MB and Office documents up to
+  50 MB are now indexed, each file contributes up to 4 MB of text (was 2 MB),
+  and `pdftotext` gets 60 seconds, keeping partial text on timeout. The
+  Light/Balanced/Deep presets now allow 128 MB/50,000 files, 512 MB/150,000,
+  and 2 GB/250,000 respectively.
+
 ## [1.4.0] - 2026-12-09
 
 ### Added

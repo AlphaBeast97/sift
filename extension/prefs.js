@@ -308,11 +308,11 @@ const ORDER_MODES = [
 
 const CONTENT_BUDGETS = [
     ['light', 'Light',
-        'Up to 64 MB of text or 25,000 files. ~80–120 MB on disk; cached index pages are reclaimable. ~2 MB metadata stays in memory.'],
+        'Up to 128 MB of text or 50,000 files. ~160–240 MB on disk; cached index pages are reclaimable. ~4 MB metadata stays in memory.'],
     ['balanced', 'Balanced',
-        'Up to 256 MB of text or 100,000 files. ~300–450 MB on disk; cached index pages are reclaimable. ~9 MB metadata stays in memory.'],
+        'Up to 512 MB of text or 150,000 files. ~600–900 MB on disk; cached index pages are reclaimable. ~14 MB metadata stays in memory.'],
     ['deep', 'Deep',
-        'Up to 1 GB of text or 250,000 files. ~1.2–1.8 GB on disk; cached index pages are reclaimable. ~22 MB metadata stays in memory.'],
+        'Up to 2 GB of text or 250,000 files. ~2.4–3.6 GB on disk; cached index pages are reclaimable. ~22 MB metadata stays in memory.'],
 ];
 
 function addOrderRow(group, settings) {
@@ -1335,7 +1335,7 @@ export default class SiftPreferences extends ExtensionPreferences {
             description: 'What Sift does not do yet.',
         });
         limitsGroup.add(valueRow('Content index cap',
-            'Each file is capped at 2 MB of text. The total index is bounded by the Light, Balanced or Deep preset under Files → Content search.'));
+            'Each file is capped at 4 MB of text. The total index is bounded by the Light, Balanced or Deep preset under Files → Content search.'));
         limitsGroup.add(valueRow('Name index cap',
             'Sift stops adding names at the maximum set on the Files page (250,000 by default).'));
         page.add(limitsGroup);
