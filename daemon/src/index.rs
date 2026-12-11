@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, RwLock, RwLockReadGuard};
@@ -25,6 +26,9 @@ pub struct Entry {
 pub struct ScanResult {
     pub entries: Vec<Entry>,
     pub truncated: bool,
+    // Roots that could not be opened. The caller keeps the previous snapshot
+    // instead of pruning entries for a disk that is merely not mounted yet.
+    pub unavailable: Vec<PathBuf>,
 }
 
 pub struct Index {
@@ -85,8 +89,7 @@ impl Index {
         paths.sort();
         paths.dedup();
 
-        // Enumerate new folders before taking the write lock: dropping a large
-        // tree into a watched root must not freeze queries while it is walked.
+        // Classify first: removals and the entries that still exist.
         let mut removals = Vec::new();
         let mut additions = Vec::new();
         for path in paths {
@@ -128,8 +131,6 @@ impl Index {
             }
         }
 
-        // Walking a folder again for every event that names it made each read
-        // of the tree enqueue another read of the tree.
         let (known, length) = {
             let state = self.state.read().unwrap();
             let known = additions
@@ -145,51 +146,68 @@ impl Index {
             (known, state.entries.len())
         };
 
+        // Walk each new or replaced folder once. Nested additions are covered by
+        // the top-most walk; without this a `cp -r` produces one walk per folder.
         let mut planned = length;
-        let mut walks = Vec::with_capacity(additions.len());
+        let mut covered: Vec<PathBuf> = Vec::new();
+        let mut walks = Vec::new();
         for ((path, root, kind, is_root), known) in additions.into_iter().zip(known) {
-            let mut subtree = Vec::new();
-            let mut full = false;
-
-            if !is_root && !known {
-                planned += 1;
+            if covered.iter().any(|dir| path.starts_with(dir)) {
+                continue;
             }
 
-            if kind == EntryKind::Dir && !known {
-                let remaining = config.max_entries.saturating_sub(planned);
+            let mut subtree = Vec::new();
+            let mut full = false;
+            let mut complete = true;
+            if kind == EntryKind::Dir && !is_root {
+                // Replaced folders are already in the index, so using the
+                // remaining capacity would skip their fresh contents entirely.
+                let remaining = if known {
+                    config.max_entries
+                } else {
+                    config.max_entries.saturating_sub(planned)
+                };
                 if remaining == 0 {
                     full = true;
                 } else {
                     subtree = walk_subtree(config, &root, &path, remaining);
+                    complete = subtree.len() < remaining;
                     planned += subtree.len();
                 }
+                covered.push(path.clone());
+            } else if !is_root && !known {
+                planned += 1;
             }
 
-            walks.push((path, kind, is_root, subtree, full));
+            walks.push((path, kind, is_root, subtree, full, complete));
         }
 
-        let mut state = self.state.write().unwrap();
-        let was_truncated = state.truncated;
-        for (path, kind, is_root, subtree, full) in walks {
-            if full {
-                state.truncated = true;
-            }
-            if !is_root {
-                changed |= insert_entry(
-                    &mut state,
-                    Entry {
+        let mut pending = Vec::new();
+        {
+            let mut state = self.state.write().unwrap();
+            let was_truncated = state.truncated;
+            for (path, kind, is_root, subtree, full, complete) in walks {
+                if full {
+                    state.truncated = true;
+                }
+                if kind == EntryKind::Dir && !is_root && !full && complete {
+                    // A directory may have been replaced in place; drop
+                    // children that no longer exist before merging the new tree.
+                    changed |= reconcile_subtree(&mut state.entries, &path, &subtree);
+                }
+                if !is_root {
+                    pending.push(Entry {
                         name_lower: lower_name(&path).into_boxed_str(),
                         path: path.into(),
                         kind,
-                    },
-                    config.max_entries,
-                );
+                    });
+                }
+                pending.extend(subtree);
             }
-            for entry in subtree {
-                changed |= insert_entry(&mut state, entry, config.max_entries);
-            }
+
+            changed |= merge_entries(&mut state, pending, config.max_entries);
+            changed |= state.truncated && !was_truncated;
         }
-        changed |= state.truncated && !was_truncated;
 
         changed
     }
@@ -260,6 +278,18 @@ pub(crate) fn containing_root<'a>(roots: &'a [PathBuf], path: &Path) -> Option<&
         .map(PathBuf::as_path)
 }
 
+/// Roots that cannot be opened right now (unplugged drive, automount not ready,
+/// EACCES). Callers keep entries for these roots instead of treating them as
+/// deleted.
+pub(crate) fn unavailable_roots(config: &Config) -> Vec<PathBuf> {
+    config
+        .roots
+        .iter()
+        .filter(|root| std::fs::read_dir(root).is_err())
+        .cloned()
+        .collect()
+}
+
 pub(crate) fn is_indexable(config: &Config, root: &Path, path: &Path, is_dir: bool) -> bool {
     let Ok(relative) = path.strip_prefix(root) else {
         return false;
@@ -307,28 +337,78 @@ fn remove_subtree(entries: &mut Vec<Entry>, path: &Path) -> bool {
     true
 }
 
-fn insert_entry(state: &mut IndexState, entry: Entry, cap: usize) -> bool {
-    match state
-        .entries
-        .binary_search_by(|existing| existing.path.cmp(&entry.path))
-    {
-        Ok(index) => {
-            if state.entries[index] == entry {
-                false
-            } else {
-                state.entries[index] = entry;
-                true
+fn reconcile_subtree(entries: &mut Vec<Entry>, path: &Path, fresh: &[Entry]) -> bool {
+    let keep: HashSet<&Path> = fresh.iter().map(|entry| entry.path.as_ref()).collect();
+    let before = entries.len();
+    entries.retain(|entry| {
+        entry.path.as_ref() == path
+            || !entry.path.starts_with(path)
+            || keep.contains(entry.path.as_ref())
+    });
+    entries.len() != before
+}
+
+// Merge one sorted batch into the sorted index in a single pass. Inserting
+// entries one by one moved the tail of the vector for every new file.
+fn merge_entries(state: &mut IndexState, mut additions: Vec<Entry>, cap: usize) -> bool {
+    if additions.is_empty() {
+        return false;
+    }
+    additions.sort_by(|left, right| left.path.cmp(&right.path));
+    additions.dedup_by(|left, right| left.path == right.path);
+
+    let old = std::mem::take(&mut state.entries);
+    let mut merged = Vec::with_capacity(old.len().min(cap));
+    let mut old = old.into_iter().peekable();
+    let mut new = additions.into_iter().peekable();
+    let mut changed = false;
+    let mut truncated = false;
+
+    loop {
+        let ordering = match (old.peek(), new.peek()) {
+            (Some(existing), Some(entry)) => existing.path.cmp(&entry.path),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => break,
+        };
+        match ordering {
+            std::cmp::Ordering::Less => {
+                let existing = old.next().unwrap();
+                if merged.len() < cap {
+                    merged.push(existing);
+                } else {
+                    truncated = true;
+                }
             }
-        }
-        Err(index) => {
-            if state.entries.len() >= cap {
-                state.truncated = true;
-                return false;
+            std::cmp::Ordering::Greater => {
+                let entry = new.next().unwrap();
+                if merged.len() < cap {
+                    merged.push(entry);
+                    changed = true;
+                } else {
+                    truncated = true;
+                }
             }
-            state.entries.insert(index, entry);
-            true
+            std::cmp::Ordering::Equal => {
+                let existing = old.next().unwrap();
+                let entry = new.next().unwrap();
+                if merged.len() < cap {
+                    if existing == entry {
+                        merged.push(existing);
+                    } else {
+                        merged.push(entry);
+                        changed = true;
+                    }
+                } else {
+                    truncated = true;
+                }
+            }
         }
     }
+
+    state.entries = merged;
+    state.truncated |= truncated;
+    changed
 }
 
 fn walk_subtree(config: &Config, root: &Path, path: &Path, limit: usize) -> Vec<Entry> {
@@ -366,6 +446,15 @@ fn walk_subtree(config: &Config, root: &Path, path: &Path, limit: usize) -> Vec<
 }
 
 pub fn scan(config: &Config, cancel: &AtomicBool, progress: &AtomicUsize) -> ScanResult {
+    let unavailable = unavailable_roots(config);
+    if !unavailable.is_empty() {
+        return ScanResult {
+            entries: Vec::new(),
+            truncated: false,
+            unavailable,
+        };
+    }
+
     let entries = Mutex::new(Vec::new());
     let truncated = AtomicBool::new(false);
     let cap = config.max_entries;
@@ -440,11 +529,16 @@ pub fn scan(config: &Config, cancel: &AtomicBool, progress: &AtomicUsize) -> Sca
         return ScanResult {
             entries,
             truncated: true,
+            unavailable: Vec::new(),
         };
     }
 
     entries.shrink_to_fit();
-    ScanResult { entries, truncated }
+    ScanResult {
+        entries,
+        truncated,
+        unavailable: Vec::new(),
+    }
 }
 
 pub fn is_excluded(relative: &Path, patterns: &[String]) -> bool {
@@ -600,6 +694,69 @@ mod tests {
             Path::new("/home/alice/build"),
             Path::new("/home/alice/build/app.js")
         ));
+    }
+
+    #[test]
+    fn reports_an_unreadable_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("not-mounted");
+        let mut config = crate::config::default_config(dir.path());
+        config.roots = vec![missing.clone()];
+
+        let found = scan(&config, &AtomicBool::new(false), &AtomicUsize::new(0));
+        assert_eq!(found.unavailable, vec![missing]);
+        assert!(found.entries.is_empty());
+    }
+
+    #[test]
+    fn apply_batch_handles_a_nested_tree_in_one_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path().join("top");
+        std::fs::create_dir_all(top.join("a/b")).unwrap();
+        std::fs::write(top.join("a/b/c.txt"), b"x").unwrap();
+        std::fs::write(top.join("a/file.txt"), b"x").unwrap();
+        let cfg = crate::config::default_config(dir.path());
+        let index = Index::new(vec![], false);
+
+        index.apply_batch(
+            &cfg,
+            &[
+                top.clone(),
+                top.join("a"),
+                top.join("a/b"),
+                top.join("a/b/c.txt"),
+                top.join("a/file.txt"),
+            ],
+        );
+
+        assert!(index.has_path(&top));
+        assert!(index.has_path(&top.join("a")));
+        assert!(index.has_path(&top.join("a/b")));
+        assert!(index.has_path(&top.join("a/b/c.txt")));
+        assert!(index.has_path(&top.join("a/file.txt")));
+        assert_eq!(index.len(), 5);
+    }
+
+    #[test]
+    fn apply_batch_reconciles_a_replaced_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("pkg");
+        std::fs::create_dir(&target).unwrap();
+        std::fs::write(target.join("old.txt"), b"x").unwrap();
+        let cfg = crate::config::default_config(dir.path());
+        let index = Index::new(vec![], false);
+        index.apply_batch(&cfg, std::slice::from_ref(&target));
+        assert!(index.has_path(&target.join("old.txt")));
+
+        let staging = dir.path().join("pkg.new");
+        std::fs::create_dir(&staging).unwrap();
+        std::fs::write(staging.join("new.txt"), b"x").unwrap();
+        std::fs::remove_dir_all(&target).unwrap();
+        std::fs::rename(&staging, &target).unwrap();
+
+        index.apply_batch(&cfg, std::slice::from_ref(&target));
+        assert!(!index.has_path(&target.join("old.txt")));
+        assert!(index.has_path(&target.join("new.txt")));
     }
 
     #[test]

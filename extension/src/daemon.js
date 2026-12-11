@@ -6,6 +6,9 @@ const BUS_NAME = 'io.github.alphabeast97.Sift';
 const OBJECT_PATH = '/io/github/alphabeast97/Sift';
 const INTERFACE = 'io.github.alphabeast97.Sift';
 const CALL_TIMEOUT_MS = 500;
+// Content search can legitimately take seconds; it must not be mistaken for a
+// dead daemon or it triggers the retry blackout below.
+const QUERY_TIMEOUT_MS = 15000;
 const START_TIMEOUT_MS = 5000;
 const QUIT_TIMEOUT_MS = 2000;
 const RETRY_MS = 5000;
@@ -122,7 +125,8 @@ export class Daemon {
             return Promise.reject(new Error('siftd retry backoff'));
 
         return this._start()
-            .then(() => this._call('Query', new GLib.Variant('(su)', [text, limit])))
+            .then(() => this._call('Query', new GLib.Variant('(su)', [text, limit]),
+                QUERY_TIMEOUT_MS))
             .then(reply => {
                 this._retryAt = 0;
                 const json = JSON.parse(reply.deepUnpack()[0]);
@@ -133,7 +137,10 @@ export class Daemon {
                 };
             })
             .catch(error => {
-                this._retryAt = Date.now() + RETRY_MS;
+                // A slow query is not a missing daemon; only back off when it
+                // is actually unavailable.
+                if (this.unavailable)
+                    this._retryAt = Date.now() + RETRY_MS;
                 throw error;
             });
     }
@@ -203,9 +210,9 @@ export class Daemon {
         if (!this.available || Date.now() < this._retryAt)
             return;
 
-        this._call(method, null).catch(() => {
-            this._retryAt = Date.now() + RETRY_MS;
-        });
+        // Fire-and-forget commands must never put queries into the timeout
+        // blackout just because the daemon was briefly busy.
+        this._call(method, null, START_TIMEOUT_MS).catch(() => {});
     }
 
     _call(method, params, timeout = CALL_TIMEOUT_MS) {
