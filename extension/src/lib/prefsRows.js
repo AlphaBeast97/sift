@@ -606,7 +606,7 @@ export function setListRows(list, values, onRemove, emptyText) {
 // prefix (e.g. 'alacritty -e') stored verbatim in the same setting.
 export function addTerminalRow(group, settings) {
     const detected = detectedTerminals(name =>
-        GLib.find_program_in_path(name) !== null);
+        GLib.find_program_in_path(name));
     const customIndex = detected.length;
     const current = settings.get_string('shell-terminal').trim();
     const firstToken = current.split(/\s+/)[0];

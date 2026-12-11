@@ -4,7 +4,8 @@ import {
     terminalArgv,
 } from '../../src/lib/shellCommand.js';
 
-const has = names => name => names.includes(name);
+const has = names => name =>
+    names.includes(name) ? `/usr/bin/${name}` : null;
 
 export function run() {
     equal(parseShellCommand('ls'), null);
@@ -20,7 +21,8 @@ export function run() {
 
     equal(resolveTerminal('', has(['foot'])), 'foot');
     equal(resolveTerminal('', has([])), 'gnome-terminal');
-    equal(resolveTerminal('alacritty -e', has([])), 'alacritty');
+    equal(resolveTerminal('alacritty -e', has(['alacritty'])), 'alacritty');
+    equal(resolveTerminal('alacritty -e', null), 'alacritty');
     equal(resolveTerminal(null, null), 'gnome-terminal');
 
     equal(terminalArgv('gnome-terminal', 'ls').join(' '),
@@ -34,7 +36,7 @@ export function run() {
     equal(terminalArgv('unknownterm', 'ls').join(' '),
         'unknownterm -e sh -c ls');
     equal(terminalArgv('', 'ls', has(['konsole'])).join(' '),
-        'konsole -e sh -c ls');
+        '/usr/bin/konsole -e sh -c ls');
     equal(terminalArgv('', 'ls').join(' '), 'gnome-terminal -- sh -c ls');
     equal(terminalArgv('foot', 'echo "a | b"').at(-1), 'echo "a | b"');
 
@@ -56,6 +58,15 @@ export function run() {
     const named = shellRow('!pwd', 'gnome-terminal');
     equal(named.subtitle, 'In GNOME Terminal');
 
-    assert(shellRow('!ls', '', has(['xterm'])).argv[0] === 'xterm',
-        'empty setting uses the first detected terminal');
+    assert(shellRow('!ls', '', has(['xterm'])).argv[0] === '/usr/bin/xterm',
+        'empty setting uses the first detected terminal, by absolute path');
+
+    // GLib.spawn_async does not search PATH, so argv[0] must be absolute.
+    equal(terminalArgv('kitty', 'ls', has(['kitty'])).join(' '),
+        '/usr/bin/kitty sh -c ls');
+    // A configured terminal the shell cannot find falls back to a detected one.
+    const fallback = shellRow('!ls', 'kitty', has(['kgx']));
+    equal(fallback.subtitle, 'In GNOME Console');
+    equal(fallback.argv.join(' '), '/usr/bin/kgx -- sh -c ls');
+    equal(resolveTerminal('kitty', has([])), 'gnome-terminal');
 }

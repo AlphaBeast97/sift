@@ -35,10 +35,12 @@ const LABELS = new Map([
 
 export const FALLBACK_TERMINAL = 'gnome-terminal';
 
-// The installed known terminals, in preference order. `has(name)` reports
-// whether a program is on PATH.
-export function detectedTerminals(has) {
-    return [...KNOWN.keys()].filter(name => has(name));
+// `find(name)` returns the absolute path for a program name, or null. It must
+// be the finder's job to search PATH: GLib.spawn_async does not.
+export function detectedTerminals(find) {
+    if (!find)
+        return [];
+    return [...KNOWN.keys()].filter(name => find(name) !== null);
 }
 
 export function terminalLabel(name) {
@@ -54,31 +56,31 @@ export function parseShellCommand(text) {
     return value.slice(1).trim();
 }
 
-// What runs: the first word of the setting, else the first detected terminal,
-// else the fallback.
-export function resolveTerminal(setting, has) {
-    const tokens = String(setting ?? '').trim().split(/\s+/).filter(Boolean);
-    if (tokens.length > 0)
-        return tokens[0];
-    return has ? detectedTerminals(has)[0] ?? FALLBACK_TERMINAL
-        : FALLBACK_TERMINAL;
+// What runs: the first word of the setting when it resolves, else the first
+// detected terminal, else the fallback.
+export function resolveTerminal(setting, find) {
+    const name = String(setting ?? '').trim().split(/\s+/).filter(Boolean)[0];
+    if (name && (!find || find(name) !== null))
+        return name;
+    return detectedTerminals(find)[0] ?? FALLBACK_TERMINAL;
 }
 
-// Full argv to launch `command` in a terminal. A multi-word setting is a
-// custom prefix used verbatim (e.g. 'alacritty -e'); a bare known name uses
-// its table entry; anything else gets the xterm-style '-e'.
-export function terminalArgv(setting, command, has) {
+// Full argv to launch `command` in a terminal, with argv[0] resolved to an
+// absolute path when a finder is given. A multi-word setting is a custom
+// prefix used verbatim (e.g. 'alacritty -e'); a bare known name uses its
+// table entry; anything else gets the xterm-style '-e'.
+export function terminalArgv(setting, command, find) {
     const tokens = String(setting ?? '').trim().split(/\s+/).filter(Boolean);
-    const prefix = tokens.length > 0 ? tokens
-        : [resolveTerminal('', has)];
-    if (tokens.length > 1)
-        return [...prefix, 'sh', '-c', command];
-    const known = KNOWN.get(prefix[0]);
-    return [...prefix, ...(known ?? ['-e']), 'sh', '-c', command];
+    const name = tokens.length > 0 ? resolveTerminal(setting, find)
+        : resolveTerminal('', find);
+    const path = find?.(name) ?? name;
+    if (tokens.length > 1 && tokens[0] === name)
+        return [path, ...tokens.slice(1), 'sh', '-c', command];
+    return [path, ...(KNOWN.get(name) ?? ['-e']), 'sh', '-c', command];
 }
 
 // The top-priority row for a '!'-prefixed query, or null for ordinary text.
-export function shellRow(text, setting = '', has = null) {
+export function shellRow(text, setting = '', find = null) {
     const command = parseShellCommand(text);
     if (command === null)
         return null;
@@ -95,14 +97,13 @@ export function shellRow(text, setting = '', has = null) {
         };
     }
 
-    const name = resolveTerminal(setting, has);
     return {
         kind: 'shell',
         key: 'shell',
         title: `Run “${command}”`,
-        subtitle: `In ${terminalLabel(name)}`,
+        subtitle: `In ${terminalLabel(resolveTerminal(setting, find))}`,
         icon: 'utilities-terminal-symbolic',
         command,
-        argv: terminalArgv(setting, command, has),
+        argv: terminalArgv(setting, command, find),
     };
 }
