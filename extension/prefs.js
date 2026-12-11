@@ -7,7 +7,6 @@ import Gtk from 'gi://Gtk?version=4.0';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-import {releaseMarkup} from './src/lib/releaseNotes.js';
 import {contentIndexText, nameIndexText, watcherText} from './src/lib/statusText.js';
 import {
     CONTENT_BUDGETS, SETTINGS_KEYS, addBrowserRow, addChoiceRow, addEngineRow,
@@ -401,13 +400,8 @@ export default class SiftPreferences extends ExtensionPreferences {
                     changes.add_css_class('dim-label');
                 } else if (state.state === 'available') {
                     changesGroup.description = `Changes in Sift ${state.tag}.`;
-                    if (state.body) {
-                        changes.set_markup(releaseMarkup(state.body));
-                        changes.remove_css_class('dim-label');
-                    } else {
-                        changes.label = 'See the release page for the changes.';
-                        changes.add_css_class('dim-label');
-                    }
+                    changes.label = 'See the release page for the changes.';
+                    changes.add_css_class('dim-label');
                 } else if (state.state === 'current') {
                     changesGroup.description = 'You are running the latest release.';
                     changes.label = 'No update available. New releases appear here with their changelog.';
