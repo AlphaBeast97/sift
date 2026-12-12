@@ -9,6 +9,17 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-12
+
+### Fixed
+
+- Preferences → About shows the new release's changelog again under
+  "What's new". Dropping the GitHub API for the update check (1.3.1) had
+  also dropped the release body that section rendered from, leaving a
+  placeholder. The changelog is now fetched as the raw CHANGELOG.md pinned
+  at the new release's tag — no API, no rate-limit exposure — and any
+  failure falls back to the release-page placeholder.
+
 ## [1.5.1] - 2026-12-11
 
 ### Fixed
