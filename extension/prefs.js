@@ -318,11 +318,52 @@ export default class SiftPreferences extends ExtensionPreferences {
             icon_name: 'help-about-symbolic',
         });
 
-        const about = new Adw.PreferencesGroup({
-            title: 'Sift',
-            description: this.metadata.description,
+        const about = new Adw.PreferencesGroup();
+        const header = new Gtk.Box({
+            orientation: Gtk.Orientation.HORIZONTAL,
+            spacing: 12,
+            margin_start: 12,
+            margin_end: 12,
+            margin_top: 12,
+            margin_bottom: 12,
         });
-        about.add(valueRow('Version', this.metadata['version-name']));
+        const iconPath = GLib.build_filenamev([
+            this.dir?.get_path?.() ?? '', 'icons', 'sift.svg',
+        ]);
+        if (GLib.file_test(iconPath, GLib.FileTest.EXISTS)) {
+            const icon = new Gtk.Image();
+            icon.set_from_file(iconPath);
+            icon.set_pixel_size(64);
+            icon.valign = Gtk.Align.CENTER;
+            header.append(icon);
+        }
+        const titles = new Gtk.Box({
+            orientation: Gtk.Orientation.VERTICAL,
+            valign: Gtk.Align.CENTER,
+            spacing: 2,
+        });
+        titles.append(new Gtk.Label({
+            label: '<span size="x-large" weight="bold">Sift</span>',
+            use_markup: true,
+            xalign: 0,
+        }));
+        titles.append(new Gtk.Label({
+            label: this.metadata.description,
+            wrap: true,
+            wrap_mode: Pango.WrapMode.WORD_CHAR,
+            xalign: 0,
+        }));
+        titles.append(new Gtk.Label({
+            label: this.metadata['version-name'],
+            xalign: 0,
+            css_classes: ['dim-label'],
+        }));
+        header.append(titles);
+        // Adw puts non-row children after a group's rows, so the header
+        // gets its own group to stay on top.
+        const headerGroup = new Adw.PreferencesGroup();
+        headerGroup.add(header);
+        page.add(headerGroup);
         about.add(linkRow('Release notes',
             'Downloads and changes for every version.',
             'https://github.com/AlphaBeast97/sift/releases/latest'));
