@@ -17,7 +17,7 @@ export const SETTINGS_KEYS = [
     'app-grid-layout', 'app-grid-hint-seen', 'grid-icon-size', 'max-results',
     'search-height', 'web-search', 'web-search-engine', 'web-browser',
     'settings-search', 'currency-search', 'content-search',
-    'fullscreen-guard', 'grid-labels',
+    'fullscreen-guard', 'grid-labels', 'shell-terminal', 'shell-keep-open',
     'disable-overview',
     'update-check',
     'sift-search-shortcut', 'sift-apps-shortcut',
@@ -284,7 +284,7 @@ export function addGuideShortcutRow(group, settings, key, title, action) {
     const sync = () => {
         row.subtitle = shortcutAccel(settings, key)
             ? `Press ${shortcutText(settings, key)} to ${action}.`
-            : `No shortcut is set; add one under Search → Sift shortcuts to ${action}.`;
+            : 'No shortcut set — add one under Search → Opening Sift.';
     };
     settings.connect(`changed::${key}`, sync);
     settings.connect('changed::disable-overview', sync);
@@ -301,12 +301,9 @@ const ORDER_MODES = [
 ];
 
 export const CONTENT_BUDGETS = [
-    ['light', 'Light',
-        'Up to 128 MB of text or 50,000 files. ~160–240 MB on disk; cached index pages are reclaimable. ~4 MB metadata stays in memory.'],
-    ['balanced', 'Balanced',
-        'Up to 512 MB of text or 150,000 files. ~600–900 MB on disk; cached index pages are reclaimable. ~14 MB metadata stays in memory.'],
-    ['deep', 'Deep',
-        'Up to 2 GB of text or 250,000 files. ~2.4–3.6 GB on disk; cached index pages are reclaimable. ~22 MB metadata stays in memory.'],
+    ['light', 'Light', 'Up to 128 MB of text or 50,000 files (~160–240 MB on disk).'],
+    ['balanced', 'Balanced', 'Up to 512 MB of text or 150,000 files (~600–900 MB on disk).'],
+    ['deep', 'Deep', 'Up to 2 GB of text or 250,000 files (~2.4–3.6 GB on disk).'],
 ];
 
 export function addOrderRow(group, settings) {
@@ -620,7 +617,6 @@ export function addTerminalRow(group, settings) {
 
     const row = new Adw.ComboRow({
         title: 'Terminal for ! commands',
-        subtitle: 'Runs commands typed with a ! prefix in Sift search.',
         model: list,
         selected: isCustom || detected.length === 0 ? customIndex
             : Math.max(0, detected.indexOf(firstToken)),
@@ -629,7 +625,7 @@ export function addTerminalRow(group, settings) {
 
     const keepOpenRow = new Adw.SwitchRow({
         title: 'Keep terminal open',
-        subtitle: 'Leave a shell open after a ! command finishes so its output stays on screen.',
+        subtitle: 'Leave a shell open after the command so its output stays on screen.',
     });
     settings.bind('shell-keep-open', keepOpenRow, 'active',
         Gio.SettingsBindFlags.DEFAULT);
