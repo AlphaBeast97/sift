@@ -39,6 +39,9 @@ const CONTENT_OUT_MS = 80;
 const CONTENT_IN_MS = 120;
 const QUERY_DEBOUNCE_MS = 40;
 const MIN_QUERY_LENGTH = 2;
+const RESULTS_DIM_OPACITY = 150;
+const RESULTS_DIM_MS = 90;
+const RESULTS_SETTLE_MS = 180;
 const FILE_QUERY_LIMIT = 20;
 const PREWARM_DELAY_MS = 100;
 const VIEW_WARM_MS = 300;
@@ -119,6 +122,8 @@ export const SiftOverlay = GObject.registerClass({
         this._queryGeneration = 0;
         this._queryBusy = false;
         this._latestQuery = null;
+        this._resultsDimmed = false;
+        this._settingsPending = 0;
         this._reindexTimer = 0;
         this._prewarmId = 0;
         this._prewarming = false;
@@ -649,24 +654,40 @@ export const SiftOverlay = GObject.registerClass({
             return;
 
         const text = this._entry.text.trim();
-        if (text.length < MIN_QUERY_LENGTH)
+        if (text.length < MIN_QUERY_LENGTH) {
+            this._maybeUndimResults(this._queryGeneration, true);
             return;
+        }
 
         // '!command' queries are answered locally by the shell row.
-        if (parseShellCommand(text) !== null)
+        if (parseShellCommand(text) !== null) {
+            this._maybeUndimResults(this._queryGeneration, true);
             return;
+        }
 
+        this._dimResults();
         const generation = this._queryGeneration;
         this._queryTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, QUERY_DEBOUNCE_MS, () => {
             this._queryTimer = 0;
             if (this._settings.get_boolean('settings-search')) {
+                this._settingsPending++;
                 this._settingsSearch.search(text).then(rows => {
+                    this._settingsPending =
+                        Math.max(0, this._settingsPending - 1);
                     if (generation !== this._queryGeneration ||
-                        !this._settings.get_boolean('settings-search'))
+                        !this._settings.get_boolean('settings-search')) {
+                        this._maybeUndimResults(generation);
                         return;
+                    }
                     this._settingsRows = rows;
                     this.refreshApps();
-                }).catch(error => logError(error, 'sift: settings search'));
+                    this._maybeUndimResults(generation);
+                }).catch(error => {
+                    this._settingsPending =
+                        Math.max(0, this._settingsPending - 1);
+                    logError(error, 'sift: settings search');
+                    this._maybeUndimResults(generation);
+                });
             }
             this._enqueueQuery(text, generation);
             return GLib.SOURCE_REMOVE;
@@ -674,8 +695,10 @@ export const SiftOverlay = GObject.registerClass({
     }
 
     _enqueueQuery(text, generation) {
-        if (!this._daemon)
+        if (!this._daemon) {
+            this._maybeUndimResults(generation);
             return;
+        }
 
         this._latestQuery = {text, generation};
         if (!this._queryBusy)
@@ -700,6 +723,7 @@ export const SiftOverlay = GObject.registerClass({
                 this._daemonFiles = result.files;
                 this.refreshApps();
                 this._syncFooter();
+                this._maybeUndimResults(query.generation);
             })
             .catch(() => {
                 if (query.generation !== this._queryGeneration)
@@ -710,6 +734,7 @@ export const SiftOverlay = GObject.registerClass({
                 this._daemonFiles = [];
                 this.refreshApps();
                 this._syncFooter();
+                this._maybeUndimResults(query.generation);
             })
             .finally(() => {
                 this._queryBusy = false;
@@ -717,6 +742,7 @@ export const SiftOverlay = GObject.registerClass({
                     this._sendQuery();
                 else
                     this._latestQuery = null;
+                this._maybeUndimResults(query.generation);
             });
     }
 
@@ -726,6 +752,46 @@ export const SiftOverlay = GObject.registerClass({
 
         GLib.source_remove(this._queryTimer);
         this._queryTimer = 0;
+    }
+
+    // While a query is in flight the results are mid-reshuffle; dim them
+    // so the swaps read as provisional, then fade back once settled.
+    _dimResults() {
+        if (!this._animationsEnabled())
+            return;
+        this._resultsDimmed = true;
+        this._results.remove_all_transitions();
+        this._results.ease({
+            opacity: RESULTS_DIM_OPACITY,
+            duration: RESULTS_DIM_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+    }
+
+    _maybeUndimResults(generation, force = false) {
+        if (!this._resultsDimmed || generation !== this._queryGeneration)
+            return;
+        if (!force && (this._queryTimer || this._queryBusy ||
+            this._latestQuery || this._settingsPending > 0))
+            return;
+        this._resultsDimmed = false;
+        this._results.remove_all_transitions();
+        if (this._animationsEnabled()) {
+            this._results.ease({
+                opacity: 255,
+                duration: RESULTS_SETTLE_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        } else {
+            this._results.opacity = 255;
+        }
+    }
+
+    _resetResultsOpacity() {
+        this._resultsDimmed = false;
+        this._settingsPending = 0;
+        this._results.remove_all_transitions();
+        this._results.opacity = 255;
     }
 
     _syncFooter() {
@@ -1089,6 +1155,7 @@ export const SiftOverlay = GObject.registerClass({
         this._workspaceView?.close();
         this._entry.text = '';
         this._results.setRows([]);
+        this._resetResultsOpacity();
         this._syncEmptyState();
         this._syncFooter();
         this._content.opacity = 255;
