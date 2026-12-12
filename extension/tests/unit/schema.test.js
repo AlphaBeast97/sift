@@ -34,6 +34,7 @@ export function run() {
     equal(settings.get_int('grid-icon-size'), 96);
     equal(settings.get_boolean('disable-overview'), true);
     equal(settings.get_boolean('update-check'), true);
+    equal(settings.get_boolean('results-settle-dim'), false);
     equal(settings.get_strv('sift-search-shortcut').join(','), '<Control>space');
     equal(settings.get_strv('sift-apps-shortcut').join(','), '<Alt>a');
     equal(settings.get_strv('sift-workspaces-shortcut').join(','),
@@ -50,5 +51,5 @@ export function run() {
     equal(range('search-height').join(','), '144,716');
 
     equal(schema.list_keys().sort().join(','),
-        'animations,app-grid-hint-seen,app-grid-layout,app-order,content-search,currency-search,disable-overview,fullscreen-guard,glass-blur,glass-brightness,glass-light-brightness,glass-mode,glass-radius,glass-style,grid-icon-size,grid-labels,max-results,search-height,settings-search,shell-keep-open,shell-terminal,sift-apps-shortcut,sift-search-shortcut,sift-workspaces-shortcut,update-check,web-browser,web-search,web-search-engine');
+        'animations,app-grid-hint-seen,app-grid-layout,app-order,content-search,currency-search,disable-overview,fullscreen-guard,glass-blur,glass-brightness,glass-light-brightness,glass-mode,glass-radius,glass-style,grid-icon-size,grid-labels,max-results,results-settle-dim,search-height,settings-search,shell-keep-open,shell-terminal,sift-apps-shortcut,sift-search-shortcut,sift-workspaces-shortcut,update-check,web-browser,web-search,web-search-engine');
 }

@@ -757,7 +757,8 @@ export const SiftOverlay = GObject.registerClass({
     // While a query is in flight the results are mid-reshuffle; dim them
     // so the swaps read as provisional, then fade back once settled.
     _dimResults() {
-        if (!this._animationsEnabled())
+        if (!this._settings.get_boolean('results-settle-dim') ||
+            !this._animationsEnabled())
             return;
         this._resultsDimmed = true;
         this._results.remove_all_transitions();

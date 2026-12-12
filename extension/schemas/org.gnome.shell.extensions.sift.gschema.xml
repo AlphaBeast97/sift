@@ -59,6 +59,12 @@
       <description>Whether Sift fades and scales in and out.</description>
     </key>
 
+    <key name="results-settle-dim" type="b">
+      <default>false</default>
+      <summary>Dim search results while settling</summary>
+      <description>Fade search results to reduced opacity while a query is in flight, restoring full opacity when results settle.</description>
+    </key>
+
     <key name="app-order" type="s">
       <choices>
         <choice value="az"/>

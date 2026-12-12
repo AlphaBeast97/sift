@@ -161,6 +161,13 @@ export default class SiftPreferences extends ExtensionPreferences {
         settings.bind('currency-search', currencyRow, 'active',
             Gio.SettingsBindFlags.DEFAULT);
         resultsGroup.add(currencyRow);
+        const settleDimRow = new Adw.SwitchRow({
+            title: 'Dim results while settling',
+            subtitle: 'Gray out results until they settle after typing.',
+        });
+        settings.bind('results-settle-dim', settleDimRow, 'active',
+            Gio.SettingsBindFlags.DEFAULT);
+        resultsGroup.add(settleDimRow);
         behavior.add(resultsGroup);
 
         const webGroup = new Adw.PreferencesGroup({

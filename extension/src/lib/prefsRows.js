@@ -21,7 +21,7 @@ export const SETTINGS_KEYS = [
     'disable-overview',
     'update-check',
     'sift-search-shortcut', 'sift-apps-shortcut',
-    'sift-workspaces-shortcut',
+    'sift-workspaces-shortcut', 'results-settle-dim',
 ];
 const GNOME_BINDING_SCHEMAS = [
     'org.gnome.shell.keybindings',
