@@ -47,6 +47,13 @@ export const ResultsView = GObject.registerClass(
                 icon_name: 'application-x-executable-symbolic',
                 y_align: Clutter.ActorAlign.CENTER,
             });
+            const emoji = new St.Label({
+                style_class: 'sift-row-emoji',
+                x_align: Clutter.ActorAlign.CENTER,
+                y_align: Clutter.ActorAlign.CENTER,
+                visible: false,
+            });
+            emoji.width_request = 28;
             const text = new St.BoxLayout({
                 orientation: Clutter.Orientation.VERTICAL,
                 x_expand: true,
@@ -69,6 +76,7 @@ export const ResultsView = GObject.registerClass(
             text.add_child(title);
             text.add_child(subtitle);
             content.add_child(icon);
+            content.add_child(emoji);
             content.add_child(text);
             actor.set_child(content);
 
@@ -81,7 +89,7 @@ export const ResultsView = GObject.registerClass(
             });
 
             this.add_child(actor);
-            return {actor, icon, title, subtitle};
+            return {actor, icon, emoji, title, subtitle};
         }
 
         set onActivate(callback) {
@@ -117,12 +125,18 @@ export const ResultsView = GObject.registerClass(
             const count = this.rowCount;
 
             for (let i = 0; i < this._rowActors.length; i++) {
-                const {actor, icon, title, subtitle} = this._rowActors[i];
+                const {actor, icon, emoji, title, subtitle} = this._rowActors[i];
                 const row = i < count ? rows[i] : null;
 
                 actor.visible = row !== null;
                 if (!row)
                     continue;
+
+                const isEmoji = row.kind === 'emoji';
+                icon.visible = !isEmoji;
+                emoji.visible = isEmoji;
+                if (isEmoji)
+                    emoji.text = row.result ?? '';
 
                 title.text = row.title ?? '';
                 subtitle.text = row.subtitle ?? '';

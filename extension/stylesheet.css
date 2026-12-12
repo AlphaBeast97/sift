@@ -78,6 +78,10 @@
     color: rgba(255, 255, 255, 0.85);
 }
 
+.sift-row-emoji {
+    font-size: 22px;
+}
+
 .sift-row-title {
     font-size: 15px;
     color: #ffffff;
