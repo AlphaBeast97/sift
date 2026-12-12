@@ -9,6 +9,21 @@ measured with `make perf` on GNOME Shell 51. Lower is better.
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-12
+
+### Added
+
+- The Sift icon now heads the About page in Preferences, next to the name
+  and version.
+
+### Changed
+
+- Preferences reorganized without new pages: the Search page opens with a
+  merged Opening Sift group (overview, fullscreen guard and shortcuts),
+  Reset-all settings moved from Appearance to About (and now also resets
+  the terminal settings), and explanations are rewritten shorter
+  throughout. How to use is now short rows instead of walls of text.
+
 ## [1.5.2] - 2026-12-12
 
 ### Fixed

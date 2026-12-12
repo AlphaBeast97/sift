@@ -1,6 +1,6 @@
 {
   "name": "sift",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "private": true,
   "description": "Spotlight-style search for GNOME Shell 51",
   "license": "GPL-3.0-or-later",
