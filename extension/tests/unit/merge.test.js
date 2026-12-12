@@ -25,7 +25,7 @@ export function run() {
     equal(emojiRows.map(r => r.key).join(','),
         'emoji:fire,app:a.desktop,file:/tmp/a.txt');
     equal(emojiRows[0].kind, 'emoji');
-    equal(emojiRows[0].title, ':fire:');
+    equal(emojiRows[0].title, 'fire');
     equal(emojiRows[0].subtitle, 'fire');
     equal(emojiRows[0].result, '🔥');
     equal(emojiRows[0].icon, undefined);

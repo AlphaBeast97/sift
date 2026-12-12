@@ -34,7 +34,7 @@ export function emojiRow(match) {
     return {
         kind: 'emoji',
         key: `emoji:${match.shortcode}`,
-        title: `:${match.shortcode}:`,
+        title: match.shortcode,
         subtitle: typeof match.name === 'string' ? match.name : '',
         result: match.emoji,
     };
