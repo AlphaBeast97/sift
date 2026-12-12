@@ -8,6 +8,7 @@ import {run as gridModel} from './gridModel.test.js';
 import {run as keys} from './keys.test.js';
 import {run as merge} from './merge.test.js';
 import {run as pasteKeys} from './pasteKeys.test.js';
+import {run as releaseNotes} from './releaseNotes.test.js';
 import {run as settingsSearch} from './settingsSearch.test.js';
 import {run as shellCommand} from './shellCommand.test.js';
 import {run as shortcuts} from './shortcuts.test.js';
@@ -39,6 +40,7 @@ const tests = [
     ['gridModel', gridModel],
     ['usage', usage],
     ['update', update],
+    ['releaseNotes', releaseNotes],
     ['webSearch', webSearch],
     ['windowFilter', windowFilter],
     ['windowStack', windowStack],

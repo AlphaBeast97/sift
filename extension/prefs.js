@@ -4,9 +4,11 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import Gtk from 'gi://Gtk?version=4.0';
+import Soup from 'gi://Soup?version=3.0';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {changelogSection, releaseMarkup} from './src/lib/releaseNotes.js';
 import {contentIndexText, nameIndexText, watcherText} from './src/lib/statusText.js';
 import {
     CONTENT_BUDGETS, SETTINGS_KEYS, addBrowserRow, addChoiceRow, addEngineRow,
@@ -391,9 +393,44 @@ export default class SiftPreferences extends ExtensionPreferences {
             installButton.sensitive = true;
         }
 
+        // API-free changelog: raw CHANGELOG.md pinned at the new tag (the
+        // same source release bodies are built from). Failure keeps the
+        // release-page placeholder.
+        const changelogSession = new Soup.Session();
+        const changelogCancellable = new Gio.Cancellable();
+        let changesToken = 0;
+        const fetchChanges = (tag, token) => {
+            const message = Soup.Message.new('GET',
+                'https://raw.githubusercontent.com/AlphaBeast97/sift/' +
+                `${encodeURIComponent(tag)}/CHANGELOG.md`);
+            if (!message)
+                return;
+            message.request_headers.append('User-Agent', 'sift-updater');
+            changelogSession.send_and_read_async(message,
+                GLib.PRIORITY_DEFAULT, changelogCancellable,
+                (session, result) => {
+                    if (token !== changesToken)
+                        return;
+                    try {
+                        const bytes = session.send_and_read_finish(result);
+                        if (message.status_code !== Soup.Status.OK)
+                            return;
+                        const section = changelogSection(
+                            new TextDecoder().decode(bytes.get_data()), tag);
+                        if (!section)
+                            return;
+                        changes.set_markup(releaseMarkup(section));
+                        changes.remove_css_class('dim-label');
+                    } catch {
+                        // Keep the release-page placeholder.
+                    }
+                });
+        };
+
         const updater = new Updater({
             currentVersion: this.metadata['version-name'],
             onState: state => {
+                const token = ++changesToken;
                 statusRow.subtitle = systemWide
                     ? state.state === 'available'
                         ? `Sift ${state.tag} is available. Download the new package from the release page, then install it with your package manager.`
@@ -410,6 +447,7 @@ export default class SiftPreferences extends ExtensionPreferences {
                     changesGroup.description = `Changes in Sift ${state.tag}.`;
                     changes.label = 'See the release page for the changes.';
                     changes.add_css_class('dim-label');
+                    fetchChanges(state.tag, token);
                 } else if (state.state === 'current') {
                     changesGroup.description = 'You are running the latest release.';
                     changes.label = 'No update available. New releases appear here with their changelog.';
@@ -425,6 +463,9 @@ export default class SiftPreferences extends ExtensionPreferences {
         });
 
         window.connect('close-request', () => {
+            changesToken++;
+            changelogCancellable.cancel();
+            changelogSession.abort();
             updater.destroy();
             return false;
         });
